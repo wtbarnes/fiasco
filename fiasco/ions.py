@@ -1704,7 +1704,6 @@ Using Datasets:
     def _total_recombination_rate(self) -> u.cm**3 / u.s:
         temperature_data = self._trparams['temperature'].to_value('K')
         rate_data = self._trparams['recombination_rate'].to_value('cm3 s-1')
-        f_interp = interp1d(temperature_data, rate_data, fill_value='extrapolate', kind='cubic')
         f_interp = PchipInterpolator(np.log10(temperature_data), np.log10(rate_data), extrapolate=True)
         rate_interp = 10**f_interp(np.log10(self.temperature.to_value('K')))
         return u.Quantity(rate_interp, 'cm3 s-1')
