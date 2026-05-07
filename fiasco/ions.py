@@ -1582,8 +1582,8 @@ Using Datasets:
         else:
             raise ValueError(f"Unrecognized fit type {params['fit_type']}")
 
-    @u.quantity_input
-    def dielectronic_recombination_rate(self, level_resolved=False) -> u.cm**3 / u.s:
+    @u.quantity_input(density=u.cm**(-3))
+    def dielectronic_recombination_rate(self, density=None, level_resolved=False) -> u.cm**3 / u.s:
         r"""
         Dielectronic recombination rate as a function of temperature.
 
@@ -1612,6 +1612,7 @@ Using Datasets:
 
         Parameters
         ----------
+        density: `~astropy.units.Quantity`, optional
         level_resolved: `bool`, optional
             If True, return the level-resolved dielectronic recombination rates. These are
             typically calculated using the first method as described above. See Section 1.2.2
@@ -1637,6 +1638,10 @@ Using Datasets:
             raise MissingDatasetException(
                 f"{'drcoeffs' if level_resolved else 'drparams'} data missing for {self.ion_name}"
             )
+        if density is not None:
+            # TODO: Allow for density to vary along an independent axis such that the DR rate could be a
+            # function of both density and temperature.
+            rate *= self._dielectronic_recombination_suppression(density, couple_density_to_temperature=True)
         return rate.T
 
     def _calculate_dielectronic_recombination_rate(self, fit_type, params):
@@ -1763,8 +1768,8 @@ Using Datasets:
         rate_interp = 10**f_interp(np.log10(self.temperature.to_value('K')))
         return u.Quantity(rate_interp, 'cm3 s-1')
 
-    @u.quantity_input
-    def recombination_rate(self) -> u.cm**3 / u.s:
+    @u.quantity_input(density=u.cm**(-3))
+    def recombination_rate(self, density=None) -> u.cm**3 / u.s:
         r"""
         Total recombination rate as a function of temperature.
 
@@ -1782,8 +1787,20 @@ Using Datasets:
             However, for some ions, total recombination rate data is available in the
             so-called ``.trparams`` files. For these ions, the output of this method
             will *not* be equal to the sum of the `dielectronic_recombination_rate` and
-            `radiative_recombination_rate` method. As such, when computing the total
-            recombination rate, this method should always be used.
+            `radiative_recombination_rate` method.
+
+        .. important::
+
+            If the aforementioned ``.trparams`` data are available, they will be
+            unaffected by any input density as these data represent the *total* rate
+            and as such any density-dependent suppression cannot be applied to only the
+            dielectronic component. If you need to compute the density-dependent rate even
+            when these data are present, compute the sum of `radiative_recombination_rate` and
+            `dielectronic_recombination_rate`, using the input density for the latter.
+
+        Parameters
+        ----------
+        density: `~astropy.units.Quantity`, optional
 
         See Also
         --------
@@ -1802,6 +1819,11 @@ Using Datasets:
         except MissingDatasetException:
             self.log.debug(f'No total recombination data available for {self.ion_name}.')
         else:
+            if density is not None:
+                self.log.warning(
+                    'Total recombination rate data are only temperature dependent. '
+                    f'Ignoring density input for {self.ion_name} recombination rate.'
+                )
             return tr_rate
         try:
             rr_rate = self.radiative_recombination_rate()
@@ -1809,7 +1831,7 @@ Using Datasets:
             self.log.debug(f'No radiative recombination data available for {self.ion_name}.')
             rr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         try:
-            dr_rate = self.dielectronic_recombination_rate()
+            dr_rate = self.dielectronic_recombination_rate(density=density)
         except MissingDatasetException:
             self.log.debug(f'No dielectronic recombination data available for {self.ion_name}.')
             dr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
