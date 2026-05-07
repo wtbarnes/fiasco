@@ -1618,8 +1618,8 @@ Using Datasets:
         # Eq 6
         return const*electrons_eff*((1*u.Ry)/ip)**(3/2)/np.sqrt(kt_ip)*w*exp_int
 
-    @u.quantity_input
-    def ionization_rate(self) -> u.cm**3 / u.s:
+    @u.quantity_input(density=u.cm**(-3))
+    def ionization_rate(self, density=None) -> u.cm**3 / u.s:
         r"""
         Total ionization rate as a function of temperature.
 
