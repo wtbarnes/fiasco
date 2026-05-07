@@ -75,7 +75,7 @@ def test_ionization_rate_from_idl(ion_name, temperature, idl_env, dbase_version,
                                 dbase_version,
                                 chianti_idl_version,
                                 format_func={'rate': lambda x: x*u.Unit('cm3 s-1')})
-    assert u.allclose(idl_result['rate'], ion.ionization_rate, rtol=0.05)
+    assert u.allclose(idl_result['rate'], ion.ionization_rate(), rtol=0.05)
 
 
 @pytest.mark.parametrize('ion_name', [
@@ -101,7 +101,7 @@ def test_recombination_rate_from_idl(ion_name, temperature, idl_env, dbase_versi
                                 dbase_version,
                                 chianti_idl_version,
                                 format_func={'rate': lambda x: x*u.Unit('cm3 s-1')})
-    assert u.allclose(idl_result['rate'], ion.recombination_rate, rtol=0.02)
+    assert u.allclose(idl_result['rate'], ion.recombination_rate(), rtol=0.02)
 
 
 # NOTE: The list of ions here is motivated by the need to test the different cases for different
