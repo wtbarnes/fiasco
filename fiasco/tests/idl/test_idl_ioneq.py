@@ -84,6 +84,34 @@ def test_rate_from_idl(
     assert u.allclose(getattr(ion, fiasco_function)(), idl_result['rate'], rtol=rtol)
 
 
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize('ion_name', ['C II',])
+@pytest.mark.parametrize(('idl_function', 'fiasco_function'), [
+    ('ch_diel_recomb', 'dielectronic_recombination_rate'),
+    ('ch_rad_recomb', 'radiative_recombination_rate'),
+])
+def test_level_resolved_recombination_rate_from_idl(
+    idl_function, fiasco_function, ion_name, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root
+):
+    script = """
+    temperature = {{ temperature | to_unit('K') | force_double_precision }}
+    rate = {{ rate_function }}('{{ ion_name }}', temperature, /level_resolved, /quiet)
+    """
+    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    idl_result = run_idl_script(
+        idl_env,
+        script,
+        {'temperature': temperature, 'ion_name': ion._ion_name, 'rate_function': idl_function},
+        ['rate'],
+        f'level_resolved_{fiasco_function}_{ion.atomic_number}_{ion.ionization_stage}',
+        dbase_version,
+        chianti_idl_version,
+        format_func={'rate': lambda x: x*u.Unit('cm3 s-1')}
+    )
+    fiasco_result = getattr(ion, fiasco_function)(level_resolved=True).T
+    assert u.allclose(fiasco_result, idl_result['rate'], rtol=1e-6)
+
+
 # NOTE: The list of ions here is motivated by the need to test the different cases for different
 # isoelectronic sequences when calculating the suppression factor.
 @pytest.mark.requires_dbase_version('>= 10')
