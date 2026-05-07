@@ -464,7 +464,7 @@ def test_intensity(ion, em):
     ('radiative_recombination_rate', 1.6221634159408823e-12*u.cm**3 / u.s),
 ])
 def test_rates(ion, rate_name, answer):
-    rate = getattr(ion, rate_name)
+    rate = getattr(ion, rate_name)()
     assert rate.shape == ion.temperature.shape
     assert u.allclose(rate[0], answer, rtol=1e-6)
 
@@ -474,7 +474,7 @@ def test_total_recombination_rate_priority(ion):
     # files is available that it is prioritized over the sum of the DR and RR rates.
     # This is the case for this ion because Fe V has total recombination rate data
     # available.
-    recomb_rate = ion.recombination_rate
+    recomb_rate = ion.recombination_rate()
     tot_recomb_rate = ion._total_recombination_rate
     assert np.all(recomb_rate == tot_recomb_rate)
 

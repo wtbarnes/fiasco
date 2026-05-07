@@ -11,7 +11,7 @@ import scipy.special
 import warnings
 
 from astropy.utils.data import get_pkg_data_path
-from functools import cached_property
+from functools import cache, cached_property
 from scipy.interpolate import (
     Akima1DInterpolator,
     CubicSpline,
@@ -844,7 +844,7 @@ Using Datasets:
     def _rate_matrix_ionization(self) -> u.Unit('cm3 s-1'):
         rate_matrix = self._empty_rate_matrix()
         # Ionization from ground state of recombined to ground state of recombining
-        rate_matrix[:, self.n_levels, 0] = self.ionization_rate
+        rate_matrix[:, self.n_levels, 0] = self.ionization_rate()
         return rate_matrix
 
     @cached_property
@@ -853,7 +853,7 @@ Using Datasets:
         rate_matrix = self._empty_rate_matrix()
         try:
             # NOTE: Using copy to avoid in-place modification of cached property
-            rr_rate_ground = self.next_ion().radiative_recombination_rate.copy()
+            rr_rate_ground = self.next_ion().radiative_recombination_rate()
         except MissingDatasetException:
             rr_rate_ground = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         if self._has_dataset('rrlvl'):
@@ -939,7 +939,7 @@ Using Datasets:
         rate_matrix = self._empty_rate_matrix()
         # Compute ground-ground dielectronic recombination rate
         try:
-            dr_rate_ground = self.next_ion().dielectronic_recombination_rate
+            dr_rate_ground = self.next_ion().dielectronic_recombination_rate()
         except MissingDatasetException:
             dr_rate_ground = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         # NOTE: Explicitly not using a decorator here in order to return an empty matrix
@@ -1385,7 +1385,7 @@ Using Datasets:
         """
         return IonCollection(self).spectrum(*args, **kwargs)
 
-    @cached_property
+    @cache
     @needs_dataset('diparams')
     @u.quantity_input
     def direct_ionization_rate(self) -> u.cm**3 / u.s:
@@ -1426,7 +1426,7 @@ Using Datasets:
 
         return u.Quantity(cross_section_all)
 
-    @cached_property
+    @cache
     @needs_dataset('easplups', 'diparams')
     @u.quantity_input
     def excitation_autoionization_rate(self) -> u.cm**3 / u.s:
@@ -1470,7 +1470,6 @@ Using Datasets:
 
         return rate.sum(axis=0)
 
-    @cached_property
     @u.quantity_input
     def ionization_rate(self) -> u.cm**3 / u.s:
         r"""
@@ -1489,16 +1488,16 @@ Using Datasets:
         excitation_autoionization_rate
         """
         try:
-            di_rate = self.direct_ionization_rate
+            di_rate = self.direct_ionization_rate()
         except MissingDatasetException:
             di_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         try:
-            ea_rate = self.excitation_autoionization_rate
+            ea_rate = self.excitation_autoionization_rate()
         except MissingDatasetException:
             ea_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         return di_rate + ea_rate
 
-    @cached_property
+    @cache
     @needs_dataset('rrparams')
     @u.quantity_input
     def radiative_recombination_rate(self) -> u.cm**3 / u.s:
@@ -1555,7 +1554,6 @@ Using Datasets:
         else:
             raise ValueError(f"Unrecognized fit type {self._rrparams['fit_type']}")
 
-    @cached_property
     @needs_dataset('drparams')
     @u.quantity_input
     def dielectronic_recombination_rate(self) -> u.cm**3 / u.s:
@@ -1708,7 +1706,6 @@ Using Datasets:
         rate_interp = 10**f_interp(np.log10(self.temperature.to_value('K')))
         return u.Quantity(rate_interp, 'cm3 s-1')
 
-    @cached_property
     @u.quantity_input
     def recombination_rate(self) -> u.cm**3 / u.s:
         r"""
@@ -1750,12 +1747,12 @@ Using Datasets:
         else:
             return tr_rate
         try:
-            rr_rate = self.radiative_recombination_rate
+            rr_rate = self.radiative_recombination_rate()
         except MissingDatasetException:
             self.log.debug(f'No radiative recombination data available for {self.ion_name}.')
             rr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         try:
-            dr_rate = self.dielectronic_recombination_rate
+            dr_rate = self.dielectronic_recombination_rate()
         except MissingDatasetException:
             self.log.debug(f'No dielectronic recombination data available for {self.ion_name}.')
             dr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
