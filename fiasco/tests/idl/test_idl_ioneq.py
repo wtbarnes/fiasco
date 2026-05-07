@@ -44,7 +44,7 @@ def test_ionization_fraction_from_idl(ion_name, idl_env, dbase_version, chianti_
                      idl_result['temperature'],
                      hdf5_dbase_root=hdf5_dbase_root,
                      ionization_fraction=idl_result['ionization_fraction'])
-    assert u.allclose(idl_result['ioneq'], ion.ionization_fraction, rtol=0.0, atol=1e-5)
+    assert u.allclose(ion.ionization_fraction, idl_result['ioneq'], rtol=0.0, atol=1e-5)
 
 
 @pytest.fixture
@@ -61,47 +61,27 @@ def temperature():
     'Fe XVIII',
     'Fe XXIV',
 ])
-def test_ionization_rate_from_idl(ion_name, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root):
-    script = """
-    temperature = {{ temperature | to_unit('K') | force_double_precision }}
-    rate = ioniz_rate('{{ ion_name }}', temperature)
-    """
-    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
-    idl_result = run_idl_script(idl_env,
-                                script,
-                                {'temperature': temperature, 'ion_name': ion._ion_name},
-                                ['rate'],
-                                f'ionization_rate_{ion.atomic_number}_{ion.ionization_stage}',
-                                dbase_version,
-                                chianti_idl_version,
-                                format_func={'rate': lambda x: x*u.Unit('cm3 s-1')})
-    assert u.allclose(idl_result['rate'], ion.ionization_rate(), rtol=0.05)
-
-
-@pytest.mark.parametrize('ion_name', [
-    'Ne VII',
-    'Al III',
-    'Fe I',
-    'Fe XI',
-    'Fe XII',
-    'Fe XVIII',
-    'Fe XXIV',
+@pytest.mark.parametrize(('idl_function', 'fiasco_function', 'rtol'), [
+    ('ioniz_rate', 'ionization_rate', 0.05),
+    ('recomb_rate', 'recombination_rate', 0.02),
 ])
-def test_recombination_rate_from_idl(ion_name, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root):
+def test_rate_from_idl(
+    idl_function, fiasco_function, rtol, ion_name, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root
+):
     script = """
     temperature = {{ temperature | to_unit('K') | force_double_precision }}
-    rate = recomb_rate('{{ ion_name }}', temperature)
+    rate = {{ rate_function }}('{{ ion_name }}', temperature)
     """
     ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
     idl_result = run_idl_script(idl_env,
                                 script,
-                                {'temperature': temperature, 'ion_name': ion._ion_name},
+                                {'temperature': temperature, 'ion_name': ion._ion_name, 'rate_function': idl_function},
                                 ['rate'],
-                                f'recombination_rate_{ion.atomic_number}_{ion.ionization_stage}',
+                                f'{fiasco_function}_{ion.atomic_number}_{ion.ionization_stage}',
                                 dbase_version,
                                 chianti_idl_version,
                                 format_func={'rate': lambda x: x*u.Unit('cm3 s-1')})
-    assert u.allclose(idl_result['rate'], ion.recombination_rate(), rtol=0.02)
+    assert u.allclose(getattr(ion, fiasco_function)(), idl_result['rate'], rtol=rtol)
 
 
 # NOTE: The list of ions here is motivated by the need to test the different cases for different
@@ -148,4 +128,4 @@ def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_en
     if (ion.isoelectronic_sequence in ('H', 'He')) and version_check(idl_result['chianti_idl_version'], '<', '11.0.2'): # pragma: no cover
         pytest.skip('Skipping dielectronic recombination suppression test for H- and He-like ions due '
                     'to a bug in the IDL software in versions prior to v11.0.2.')
-    u.allclose(idl_result['suppression'], suppression.squeeze(), rtol=0.01)
+    u.allclose(suppression.squeeze(), idl_result['suppression'], rtol=0.01)
