@@ -389,7 +389,13 @@ def test_level_resolved_ionization_rate_extrapolation(fe20):
     # the data as a power law through the first two points and is zero above it.
     temperature_data = fe20._cilvl['temperature'][0]
     rate_data = fe20._cilvl['ionization_rate'][0]
-    _, rate = fe20._level_resolved_ionization_rate
+    rate = fe20._level_resolved_rates_interpolation(
+        fe20._cilvl['temperature'],
+        fe20._cilvl['ionization_rate'],
+        log_space=True,
+        fill_below='extrapolate',
+        fill_above=0.0,
+    )
     index = np.log(rate_data[1]/rate_data[0]) / np.log(temperature_data[1]/temperature_data[0])
     is_below = fe20.temperature < temperature_data[0]
     assert u.allclose(rate[is_below, 0],
@@ -403,7 +409,13 @@ def test_level_resolved_recombination_rate_extrapolation(c6):
     # of the data as a power law through the last two points.
     temperature_data = c6._reclvl['temperature'][0]
     rate_data = c6._reclvl['recombination_rate'][0]
-    _, rate = c6._level_resolved_recombination_rate
+    rate = c6._level_resolved_rates_interpolation(
+        c6._reclvl['temperature'],
+        c6._reclvl['recombination_rate'],
+        log_space=True,
+        fill_below=0.0,
+        fill_above='extrapolate',
+    )
     index = np.log(rate_data[-1]/rate_data[-2]) / np.log(temperature_data[-1]/temperature_data[-2])
     is_above = c6.temperature > temperature_data[-1]
     assert u.allclose(rate[is_above, 0],
