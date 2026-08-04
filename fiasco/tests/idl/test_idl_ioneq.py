@@ -112,6 +112,37 @@ def test_level_resolved_recombination_rate_from_idl(
     assert u.allclose(fiasco_result, idl_result['rate'], rtol=1e-6)
 
 
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize('ion_name', ['C II',])
+@pytest.mark.parametrize(('filetype', 'fiasco_function', 'rtol'), [
+    ('dilvl', 'direct_ionization_rate', 0.01),
+    # NOTE: Error tolerance is set higher here because of differences in interpolation approach in IDL.
+    # See https://github.com/wtbarnes/fiasco/pull/444#issuecomment-5182395833 for additional details.
+    ('ealvl', 'excitation_autoionization_rate', 0.1),
+])
+def test_level_resolved_ionization_rate_from_idl(
+    filetype, fiasco_function, rtol, ion_name, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root
+):
+    script = """
+    temperature = {{ temperature | to_unit('K') | force_double_precision }}
+    rate = ch_ioniz_rate_lr(!xuvtop+'/{{ file_name }}', temp_in=temperature)
+    rate = rate.rates
+    """
+    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    idl_result = run_idl_script(
+        idl_env,
+        script,
+        {'temperature': temperature, 'file_name': f'{ion.atomic_symbol.lower()}/{ion._ion_name}/{ion._ion_name}.{filetype}'},
+        ['rate'],
+        f'level_resolved_{fiasco_function}_{ion.atomic_number}_{ion.ionization_stage}',
+        dbase_version,
+        chianti_idl_version,
+        format_func={'rate': lambda x: x*u.Unit('cm3 s-1')}
+    )
+    fiasco_result = getattr(ion, fiasco_function)(level_resolved=True).T
+    assert u.allclose(fiasco_result, idl_result['rate'], rtol=rtol)
+
+
 # NOTE: The list of ions here is motivated by the need to test the different cases for different
 # isoelectronic sequences when calculating the suppression factor.
 @pytest.mark.requires_dbase_version('>= 10')

@@ -171,12 +171,12 @@ Using Datasets:
             self.log.debug('Proton/electron ratio not added to instance kwargs.')
         return kwargs
 
-    def _has_dataset(self, dset_name):
+    def _has_dataset(self, *dset_name):
         # There are some cases where we need to check for the existence of a dataset
         # within a function as opposed to checking for the existence of that dataset
         # before entering the function using the decorator approach.
         try:
-            needs_dataset(dset_name)(lambda _: None)(self)
+            needs_dataset(*dset_name)(lambda _: None)(self)
         except MissingDatasetException:
             return False
         else:
@@ -1407,9 +1407,8 @@ Using Datasets:
         return IonCollection(self).spectrum(*args, **kwargs)
 
     @cache
-    @needs_dataset('diparams')
     @u.quantity_input
-    def direct_ionization_rate(self) -> u.cm**3 / u.s:
+    def direct_ionization_rate(self, level_resolved=False) -> u.cm**3 / u.s:
         r"""
         Ionization rate due to collisions as a function of temperature.
 
@@ -1418,17 +1417,38 @@ Using Datasets:
         though contributions from inner-shell electrons are also considered for some ions.
         For more details, see the topic guide on :ref:`fiasco-topic-guide-direct-ionization-rate`
         as well as :cite:t:`young_chianti_2025`.
+
+        Parameters
+        ----------
+        level_resolved: `bool`, optional
+            If True, return the level-resolved excitation autoionization rates.
+            These are interpolated directly from the associated data files.
+            See Section 1.2.1 of :cite:t:`chianti_dufresne_2024-1` for more information.
+            To access the associated level indices, use ``._dilvl['level_1']``.
         """
-        xgl, wgl = np.polynomial.laguerre.laggauss(12)
-        kBT = self.thermal_energy
-        cross_section = self._direct_ionization_cross_section(np.outer(xgl, kBT))
-        rate_total = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
-        for ip, xs in zip(self._diparams['ip'], cross_section):
-            term1 = np.sqrt(8./np.pi/const.m_e)*np.sqrt(kBT)*np.exp(-ip/kBT)
-            term2 = ((wgl*xgl)[:, np.newaxis]*xs).sum(axis=0)
-            term3 = (wgl[:, np.newaxis]*xs).sum(axis=0)*ip/kBT
-            rate_total += term1*(term2 + term3)
-        return rate_total
+        if level_resolved and self._has_dataset('dilvl'):
+            return self._level_resolved_rates_interpolation(
+                self._dilvl['temperature'],
+                self._dilvl['rate'],
+                log_space=True,
+                interpolator=CubicSpline,
+                interpolator_kwargs={'bc_type': 'natural'},
+            )
+        elif (not level_resolved) and self._has_dataset('diparams'):
+            xgl, wgl = np.polynomial.laguerre.laggauss(12)
+            kBT = self.thermal_energy
+            cross_section = self._direct_ionization_cross_section(np.outer(xgl, kBT))
+            rate_total = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
+            for ip, xs in zip(self._diparams['ip'], cross_section):
+                term1 = np.sqrt(8./np.pi/const.m_e)*np.sqrt(kBT)*np.exp(-ip/kBT)
+                term2 = ((wgl*xgl)[:, np.newaxis]*xs).sum(axis=0)
+                term3 = (wgl[:, np.newaxis]*xs).sum(axis=0)*ip/kBT
+                rate_total += term1*(term2 + term3)
+            return rate_total
+        else:
+            raise MissingDatasetException(
+                f"{'dilvl' if level_resolved else 'diparams'} data missing for {self.ion_name}."
+            )
 
     @needs_dataset('diparams')
     @u.quantity_input
@@ -1448,9 +1468,8 @@ Using Datasets:
         return u.Quantity(cross_section_all)
 
     @cache
-    @needs_dataset('easplups', 'diparams')
     @u.quantity_input
-    def excitation_autoionization_rate(self) -> u.cm**3 / u.s:
+    def excitation_autoionization_rate(self, level_resolved=False) -> u.cm**3 / u.s:
         r"""
         Ionization rate due to excitation autoionization.
 
@@ -1468,28 +1487,48 @@ Using Datasets:
         below the ionization threshold.
         Additionally, note that the constant has been rewritten in terms of :math:`h`
         rather than :math:`I_H` and :math:`a_0`.
-        """
-        c = const.h**2/(2. * np.pi * const.m_e)**(1.5)
-        kBTE = np.outer(self.thermal_energy, 1.0/self._easplups['delta_energy'])
-        # NOTE: Transpose here to make final dimensions compatible with multiplication with
-        # temperature when computing rate
-        kBTE = kBTE.T
-        xs = [np.linspace(0, 1, ups.shape[0]) for ups in self._easplups['bt_upsilon']]
-        upsilon = burgess_tully_descale(xs,
-                                        self._easplups['bt_upsilon'].value,
-                                        kBTE,
-                                        self._easplups['bt_c'].value,
-                                        self._easplups['bt_type'])
-        # NOTE: Use just the first row as the EA scaling from the diparams files is the same
-        # for all rows as it is not related to the number of lines included in the DI calculation.
-        # They are contained in this datastructure as a result of the quirk of them being stored in
-        # the diparams file in the database.
-        scaling = self._diparams['ea'][0][:, np.newaxis]
-        # NOTE: The 1/omega multiplicity factor is already included in the scaled upsilon
-        # values provided by CHIANTI
-        rate = c * scaling * upsilon * np.exp(-1 / kBTE) / np.sqrt(self.thermal_energy)
 
-        return rate.sum(axis=0)
+        Parameters
+        ----------
+        level_resolved: `bool`, optional
+            If True, return the level-resolved excitation autoionization rates.
+            These are interpolated directly from the associated data files.
+            See Section 1.2.1 of :cite:t:`chianti_dufresne_2024-1` for more information.
+            To access the associated level indices, use ``._ealvl['level_1']``.
+        """
+        if level_resolved and self._has_dataset('ealvl'):
+            return self._level_resolved_rates_interpolation(
+                self._ealvl['temperature'],
+                self._ealvl['rate'],
+                log_space=True,
+                interpolator=CubicSpline,
+                interpolator_kwargs={'bc_type': 'natural'},
+            )
+        elif (not level_resolved) and self._has_dataset('easplups', 'diparams'):
+            c = const.h**2/(2. * np.pi * const.m_e)**(1.5)
+            kBTE = np.outer(self.thermal_energy, 1.0/self._easplups['delta_energy'])
+            # NOTE: Transpose here to make final dimensions compatible with multiplication with
+            # temperature when computing rate
+            kBTE = kBTE.T
+            xs = [np.linspace(0, 1, ups.shape[0]) for ups in self._easplups['bt_upsilon']]
+            upsilon = burgess_tully_descale(xs,
+                                            self._easplups['bt_upsilon'].value,
+                                            kBTE,
+                                            self._easplups['bt_c'].value,
+                                            self._easplups['bt_type'])
+            # NOTE: Use just the first row as the EA scaling from the diparams files is the same
+            # for all rows as it is not related to the number of lines included in the DI calculation.
+            # They are contained in this datastructure as a result of the quirk of them being stored in
+            # the diparams file in the database.
+            scaling = self._diparams['ea'][0][:, np.newaxis]
+            # NOTE: The 1/omega multiplicity factor is already included in the scaled upsilon
+            # values provided by CHIANTI
+            rate = c * scaling * upsilon * np.exp(-1 / kBTE) / np.sqrt(self.thermal_energy)
+            return rate.sum(axis=0)
+        else:
+            raise MissingDatasetException(
+                f"{'ealvl' if level_resolved else 'easplups and diparams'} data missing for {self.ion_name}."
+            )
 
     @u.quantity_input
     def ionization_rate(self) -> u.cm**3 / u.s:
