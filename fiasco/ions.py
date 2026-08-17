@@ -1008,11 +1008,16 @@ Using Datasets:
             range, without exceeding the rate at the upper temperature boundary. If a `float`,
             fill in all values above the temperature range using that value. If `None`
             (default), use the rate at the upper temperature boundary as the fill value.
+            If `None` and if there are zeros at the upper end of the rate data, if the
+            interpolation is done in log space, this is set to -inf to allow the zeros in
+            the data to propagate through to the final interpolated results.
         fill_below: `str` or `float`, optional
             If "extrapolate", use the first two points to extrapolate below the temperature
             range. If a `float`, fill in all values below the temperature range using that
             value. If `None` (default), use the rate at the lower temperature boundary as
-            the fill value.
+            the fill value. If `None` and if there are zeros at the lower end of the rate
+            data, if the interpolation is done in log space, this is set to -inf to allow
+            the zeros in the data to propagate through to the final interpolated results.
         interpolator: callable, optional
             Interpolator to use. By default, this is `~scipy.interpolate.Akima1DInterpolator`
             with ``method='makima'``.
@@ -1052,8 +1057,6 @@ Using Datasets:
         rate_table = rate_table.to_value('cm3 s-1')
         if log_space:
             temperature = np.log10(temperature)
-            temperature_table = np.log10(temperature_table)
-            rate_table = np.log10(rate_table)
             # NOTE: The fill values are rates and so have to be transformed as well. A rate
             # of zero is -inf in log space, which is transformed back to zero below.
             with np.errstate(divide='ignore'):
@@ -1063,14 +1066,32 @@ Using Datasets:
                 )
         rates = []
         for t, r in zip(temperature_table, rate_table):
+            rate_interp = np.nan*np.ones(temperature.shape)
+            # NOTE: Take log10 here to avoid non-finite entries in each iteration
+            default_lower_fill, default_upper_fill = None, None
+            if log_space:
+                is_nonzero = r>0
+                t = np.log10(t[is_nonzero])
+                r = np.log10(r[is_nonzero])
+                # This logic allows for passing zero rates through the interpolation in the case
+                # where the interpolation is done in log space.
+                if not is_nonzero[0]:
+                    default_lower_fill = -np.inf
+                if not is_nonzero[-1]:
+                    default_upper_fill = -np.inf
+            if default_lower_fill is None:
+                default_lower_fill = r[0]
+            if default_upper_fill is None:
+                default_upper_fill = r[-1]
             # NOTE: Values outside of the temperature data range are set to NaN
-            rate_interp = interpolator(t, r, **interpolator_kwargs)(temperature)
+            idx_in_range = np.where(np.logical_and(temperature>=t[0], temperature<=t[-1]))
+            rate_interp[idx_in_range] = interpolator(t, r, **interpolator_kwargs)(temperature[idx_in_range])
             # Extrapolate above temperature range
             f_extrapolate = interp1d(t[-2:],
                                      r[-2:],
                                      kind='linear',
                                      bounds_error=False,
-                                     fill_value=r[-1] if fill_above is None else fill_above)
+                                     fill_value=default_upper_fill if fill_above is None else fill_above)
             i_extrapolate = np.where(temperature > t[-1])
             # NOTE: As in the IDL code, the extrapolated rate is not allowed to exceed the last
             # value in the data.
@@ -1080,7 +1101,7 @@ Using Datasets:
                                      r[:2],
                                      kind='linear',
                                      bounds_error=False,
-                                     fill_value=r[0] if fill_below is None else fill_below)
+                                     fill_value=default_lower_fill if fill_below is None else fill_below)
             i_extrapolate = np.where(temperature < t[0])
             rate_interp[i_extrapolate] = f_extrapolate(temperature[i_extrapolate])
             rates.append(rate_interp)
