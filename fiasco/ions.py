@@ -1510,6 +1510,56 @@ Using Datasets:
                 f"{'ealvl' if level_resolved else 'easplups and diparams'} data missing for {self.ion_name}."
             )
 
+    @needs_dataset('ctilvl')
+    @u.quantity_input
+    def charge_transfer_ionization_rate(self, atmosphere) -> u.cm**3 / u.s:
+        r"""
+        Ionization rate due to charge transfer with H and He.
+
+        The level-resolved ionization rate due to charge transfer with H
+        and He for a given model atmosphere. This is most useful in the
+        context of computing density-dependent ionization fractions.
+        See Section 2.3 of :cite:t:`dufresne_chiantiatomic_2024` for more
+        details on how this is implemented in CHIANTI. See also
+        :cite:t:`dufresne_Influence_2021` for more details on the charge
+        transfer calculation.
+
+        Parameters
+        ----------
+        atmosphere: `~astropy.table.QTable`
+            Table of model atmosphere parameters. This can be retrieved using
+            `~fiasco.get_atmosphere_model` or a custom model atmosphere can be
+            used. At a minimum, this table must contain the columns ``temperature``,
+            ``electron density``, ``H density``, ``H II fraction``, ``He II fraction``,
+            ``He III fraction``, and ``He abundance``. These are typically a function
+            of height in the solar atmosphere. Note that the temperature must be
+            monotonically increasing due to the need to interpolate these parameters
+            onto a new temperature grid.
+        """
+        rates_interp = self._level_resolved_rates_interpolation(
+            self._ctilvl['temperature'],
+            self._ctilvl['rate'],
+            log_space=True,
+            interpolator=CubicSpline,
+            interpolator_kwargs={'bc_type': 'natural'},
+        )
+        rates = u.Quantity(np.zeros(rates_interp.shape), rates_interp.unit)
+        f_interp = self._interpolate_ionization_fraction  # Alias to make lines shorter
+        frac_h_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['H II fraction'])
+        frac_he_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He II fraction'])
+        frac_he_3 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He III fraction'])
+        abundance_he = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He abundance'])
+        density_ratio = f_interp(
+            self.temperature, atmosphere['temperature'], atmosphere['H density']/atmosphere['electron density']
+        )
+        is_h_2 = self._ctilvl['Z_perturber']==1
+        rates[:, is_h_2] = rates_interp[:, is_h_2]*(frac_h_2*density_ratio)[:, np.newaxis]
+        is_he_2 = np.logical_and(self._ctilvl['Z_perturber']==2, self._ctilvl['N_e_perturber']==1)
+        rates[:, is_he_2] = rates_interp[:, is_he_2]*(frac_he_2*abundance_he*density_ratio)[:, np.newaxis]
+        is_he_3 = np.logical_and(self._ctilvl['Z_perturber']==2, self._ctilvl['N_e_perturber']==0)
+        rates[:, is_he_3] = rates_interp[:, is_he_3]*(frac_he_3*abundance_he*density_ratio)[:, np.newaxis]
+        return rates
+
     @u.quantity_input
     def ionization_rate(self) -> u.cm**3 / u.s:
         r"""
@@ -1797,6 +1847,56 @@ Using Datasets:
         if Z_iso < 5:
             psi = 2*psi/(1 + np.exp(-2.5e4*u.K*self.charge_state**2/self.temperature))
         return A_N*psi
+
+    @needs_dataset('ctrlvl')
+    @u.quantity_input
+    def charge_transfer_recombination_rate(self, atmosphere) -> u.cm**3 / u.s:
+        r"""
+        Recombination rate due to charge transfer with H and He.
+
+        The level-resolved recombination rate due to charge transfer with H
+        and He for a given model atmosphere. This is most useful in the
+        context of computing density-dependent ionization fractions.
+        See Section 2.3 of :cite:t:`dufresne_chiantiatomic_2024` for more
+        details on how this is implemented in CHIANTI. See also
+        :cite:t:`dufresne_Influence_2021` for more details on the charge
+        transfer calculation.
+
+        Parameters
+        ----------
+        atmosphere: `~astropy.table.QTable`
+            Table of model atmosphere parameters. This can be retrieved using
+            `~fiasco.get_atmosphere_model` or a custom model atmosphere can be
+            used. At a minimum, this table must contain the columns ``temperature``,
+            ``electron density``, ``H density``, ``H I fraction``, ``He I fraction``,
+            ``He II fraction``, and ``He abundance``. These are typically a function
+            of height in the solar atmosphere. Note that the temperature must be
+            monotonically increasing due to the need to interpolate these parameters
+            onto a new temperature grid.
+        """
+        rates_interp = self._level_resolved_rates_interpolation(
+            self._ctrlvl['temperature'],
+            self._ctrlvl['rate'],
+            log_space=True,
+            interpolator=CubicSpline,
+            interpolator_kwargs={'bc_type': 'natural'},
+        )
+        rates = u.Quantity(np.zeros(rates_interp.shape), rates_interp.unit)
+        f_interp = self._interpolate_ionization_fraction  # Alias to make lines shorter
+        frac_h_1 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['H I fraction'])
+        frac_he_1 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He I fraction'])
+        frac_he_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He II fraction'])
+        abundance_he = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He abundance'])
+        density_ratio = f_interp(
+            self.temperature, atmosphere['temperature'], atmosphere['H density']/atmosphere['electron density']
+        )
+        is_h_1 = self._ctrlvl['Z_perturber']==1
+        rates[:, is_h_1] = rates_interp[:, is_h_1]*(frac_h_1*density_ratio)[:, np.newaxis]
+        is_he_1 = np.logical_and(self._ctrlvl['Z_perturber']==2, self._ctrlvl['N_e_perturber']==2)
+        rates[:, is_he_1] = rates_interp[:, is_he_1]*(frac_he_1*abundance_he*density_ratio)[:, np.newaxis]
+        is_he_2 = np.logical_and(self._ctrlvl['Z_perturber']==2, self._ctrlvl['N_e_perturber']==1)
+        rates[:, is_he_2] = rates_interp[:, is_he_2]*(frac_he_2*abundance_he*density_ratio)[:, np.newaxis]
+        return rates
 
     @cached_property
     @needs_dataset('trparams')
