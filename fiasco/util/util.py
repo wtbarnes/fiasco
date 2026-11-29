@@ -110,9 +110,17 @@ def get_chianti_catalog(ascii_dbase_root):
         'citations',
     ]
     # List of all files associated with ions
+    # Compare path components below the database root. A substring test on
+    # the absolute path incorrectly skipped every ion directory when a parent
+    # folder was named e.g. emily or pipeline (#482).
     ion_files = []
+    dbase_root = ascii_dbase_root.resolve()
     for root, sub, files in os.walk(ascii_dbase_root):
-        if all(sd not in root for sd in skip_dirs) and all(sd not in sub for sd in skip_dirs):
+        try:
+            rel_parts = pathlib.Path(root).resolve().relative_to(dbase_root).parts
+        except ValueError:
+            rel_parts = pathlib.Path(root).parts
+        if all(sd not in rel_parts for sd in skip_dirs) and all(sd not in sub for sd in skip_dirs):
             ion_files += [f for f in files if f[0] != '.']
 
     # List all of the non-ion files, excluding any "dot"/hidden files
