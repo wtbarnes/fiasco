@@ -1005,9 +1005,9 @@ Using Datasets:
             interpolating. This can be useful when interpolating very small numbers.
         fill_above: `str` or `float`, optional
             If "extrapolate", use the last two points to extrapolate above the temperature
-            range. If a `float`, fill in all values above the temperature range using that
-            value. If `None` (default), use the rate at the upper temperature boundary as
-            the fill value.
+            range, without exceeding the rate at the upper temperature boundary. If a `float`,
+            fill in all values above the temperature range using that value. If `None`
+            (default), use the rate at the upper temperature boundary as the fill value.
         fill_below: `str` or `float`, optional
             If "extrapolate", use the first two points to extrapolate below the temperature
             range. If a `float`, fill in all values below the temperature range using that
@@ -1069,7 +1069,9 @@ Using Datasets:
                                      bounds_error=False,
                                      fill_value=r[-1] if fill_above is None else fill_above)
             i_extrapolate = np.where(temperature > t[-1])
-            rate_interp[i_extrapolate] = f_extrapolate(temperature[i_extrapolate])
+            # NOTE: As in the IDL code, the extrapolated rate is not allowed to exceed the last
+            # value in the data.
+            rate_interp[i_extrapolate] = np.minimum(f_extrapolate(temperature[i_extrapolate]), r[-1])
             # Extrapolate below temperature range
             f_extrapolate = interp1d(t[:2],
                                      r[:2],
@@ -1113,13 +1115,6 @@ Using Datasets:
             fill_below=0.0,
             fill_above='extrapolate',
         )
-        # NOTE: As in the IDL code, the extrapolated rate is not allowed to exceed the last
-        # value in the data.
-        last_temperature = self._reclvl['temperature'][:, -1]
-        last_rate = self._reclvl['recombination_rate'][:, -1]
-        recombination_rates = np.where(self.temperature[:, np.newaxis] > last_temperature,
-                                       np.minimum(recombination_rates, last_rate),
-                                       recombination_rates)
         return self._reclvl['upper_level'], recombination_rates
 
     @u.quantity_input

@@ -398,6 +398,20 @@ def test_level_resolved_recombination_rate_extrapolation(c6):
                       rate_data[-1] * (c6.temperature[is_above]/temperature_data[-1])**index)
 
 
+def test_level_resolved_rates_extrapolation_above_does_not_exceed_data(c6):
+    # As in the IDL code, a rate that is still rising at the end of the data is not
+    # extrapolated above its last value.
+    temperature_data = c6.temperature.min() * np.array([[1, 2, 4]])
+    rate_data = np.array([[1, 2, 4]]) * 1e-12 * u.cm**3 / u.s
+    rate = c6._level_resolved_rates_interpolation(temperature_data,
+                                                  rate_data,
+                                                  log_space=True,
+                                                  fill_above='extrapolate')
+    is_above = c6.temperature > temperature_data[0, -1]
+    assert is_above.any()
+    assert u.allclose(rate[is_above, 0], rate_data[0, -1])
+
+
 @pytest.mark.requires_dbase_version('>= 9')
 def test_two_ion_model_couple_density_temperature(fe20):
     # This is a smoke test to ensure that the temperature-density coupling keyword argument
