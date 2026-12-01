@@ -2102,8 +2102,7 @@ Using Datasets:
         wavelength : `~astropy.units.Quantity`
         electron_density : `~astropy.units.Quantity`
         kwargs : `dict`, optional
-            All valid keyword arguments to `level_populations` can also be passed here. Note that in this
-            method, proton rates are *not* included by default.
+            All valid keyword arguments to `level_populations` can also be passed here.
         """
         wavelength = np.atleast_1d(wavelength)
         electron_density = np.atleast_1d(electron_density)
@@ -2135,10 +2134,9 @@ Using Datasets:
         psi_interp = cubic_spline(x_new)
         psi_interp = np.where(x_new>1.0, 0.0, psi_interp)
         energy_dist = (A_ji * rest_wavelength * psi_interp) / (psi_norm * wavelength**3)
-        # NOTE: There are known issues when including the proton rates here for some ions so these
-        # are excluded by default. See https://github.com/wtbarnes/fiasco/pull/260#issuecomment-1955770878
-        # for more details.
-        kwargs.setdefault('include_protons', False)
+        # NOTE: Proton collisions between the 2s and 2p levels depopulate the upper level of the
+        # two-photon transition at high densities (e.g. by 70% for C VI at 1e12 cm-3), so these are
+        # included by default as in the CHIANTI IDL code.
         level_population = self.level_populations(electron_density, **kwargs)
         # NOTE: This is necessary as the level population grid is not necessarily the same as self.levels.level
         # NOTE: Ensure idx is a scalar so that level_population is always 2D
