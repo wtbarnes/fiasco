@@ -1014,8 +1014,8 @@ Using Datasets:
             value. If `None` (default), use the rate at the lower temperature boundary as
             the fill value.
         interpolator: callable, optional
-            Interpolator to use. By default, this is `~scipy.interpolate.CubicSpline` with natural
-            boundary conditions.
+            Interpolator to use. By default, this is `~scipy.interpolate.Akima1DInterpolator`
+            with ``method='makima'``.
         interpolator_kwargs: `dict`, optional
             Keyword arguments to be passed to ``interpolator``.
 
@@ -1026,9 +1026,9 @@ Using Datasets:
             second axis corresponds to level.
         """
         if interpolator is None:
-            interpolator = CubicSpline
+            interpolator = Akima1DInterpolator
         if interpolator_kwargs is None:
-            interpolator_kwargs = {'bc_type': 'natural', 'extrapolate': False}
+            interpolator_kwargs = {'method': 'makima', 'extrapolate': False}
         # NOTE: According to CHIANTI Technical Report No. 20, Section 5,
         # the interpolation of the level resolved recombination,
         # the rates should be zero below the temperature range and above
@@ -1041,9 +1041,12 @@ Using Datasets:
         # NOTE: In the case of the level-resolved radiative recombination rates in the
         # rrlvl files, we choose to fill the values outside of the interpolation range
         # using the minimum and maximum data values as appropriate.
-        # NOTE: As in the CHIANTI IDL code, the rates are, by default, interpolated using a cubic
-        # spline with natural boundary conditions. This should be done in log space as the rates
-        # vary over many orders of magnitude.
+        # NOTE: The CHIANTI IDL code interpolates the rates with a natural cubic spline, which rings
+        # where the rates jump between adjacent temperatures (e.g. the Fe XVII recombination rates).
+        # By default, a modified Akima interpolation is used instead, as for the ionization fractions,
+        # which overshoots far less at the cost of up to ~1% difference in the level populations.
+        # See https://github.com/wtbarnes/fiasco/pull/490 for additional discussion. This should be
+        # done in log space as the rates vary over many orders of magnitude.
         temperature = self.temperature.to_value('K')
         temperature_table = temperature_table.to_value('K')
         rate_table = rate_table.to_value('cm3 s-1')
