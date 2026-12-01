@@ -258,7 +258,9 @@ def test_idl_compare_free_bound_radiative_loss(idl_env, ion_input_args, idl_inpu
                       rtol=0.01)
 
 
-@pytest.mark.xfail()
+# NOTE: The IDL results for databases older than v10 were made with older versions of the IDL
+# code and differ from fiasco by up to 70% (v8.0.7).
+@pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
     script = """
     {% if chianti_idl_version | version_check('<', 9) %}
@@ -315,4 +317,11 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
                                 chianti_idl_version,
                                 format_func={'two_photon_continuum': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')})
     two_photon_python = all_ions.two_photon(idl_result['wavelength'], idl_result['density']).squeeze()
-    assert u.allclose(two_photon_python, idl_result['two_photon_continuum'], atol=None, rtol=0.005)
+    # NOTE: IDL does not apply the level-resolved ionization and recombination correction to
+    # helium-like ions, which changes the total by up to 0.6% where Na X dominates. Where the emission
+    # is negligible (below ~1e-89), IDL also differs because it reads the ionization fractions in
+    # single precision and uses a slightly different value of hc/k in the Boltzmann factors.
+    assert u.allclose(two_photon_python,
+                      idl_result['two_photon_continuum'],
+                      atol=1e-40*u.Unit('erg cm3 s-1 Angstrom-1'),
+                      rtol=0.01)
