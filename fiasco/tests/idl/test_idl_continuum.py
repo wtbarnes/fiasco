@@ -108,9 +108,8 @@ def free_bound_input_args(idl_input_args):
     return {**idl_input_args, 'wavelength': np.insert(idl_input_args['wavelength'], 0, 1*u.Angstrom)}
 
 
-# NOTE: The IDL results for databases older than v10 cannot be regenerated with CHIANTI IDL v11,
-# which gives NaN for the free-bound continuum with these databases, and those made with the
-# matching versions of the IDL code are affected by the bug described in free_bound_input_args.
+# NOTE: CHIANTI IDL v11.0.5 gives NaN for the free-bound continuum with the v8 and v9 databases, and
+# the results made with older versions of the IDL code have the bug described in free_bound_input_args.
 @pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_free_bound(idl_env, all_ions, free_bound_input_args, dbase_version, chianti_idl_version):
     script = """
@@ -258,8 +257,8 @@ def test_idl_compare_free_bound_radiative_loss(idl_env, ion_input_args, idl_inpu
                       rtol=0.01)
 
 
-# NOTE: The IDL results for databases older than v10 were made with older versions of the IDL
-# code and differ from fiasco by up to 70% (v8.0.7).
+# NOTE: CHIANTI IDL v11.0.5 cannot compute the two-photon continuum with the v8 and v9 databases, and
+# the results made with older versions of the IDL code differ from fiasco by up to 70% (v8.0.7).
 @pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
     script = """
@@ -318,9 +317,8 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
                                 format_func={'two_photon_continuum': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')})
     two_photon_python = all_ions.two_photon(idl_result['wavelength'], idl_result['density']).squeeze()
     # NOTE: IDL does not apply the level-resolved ionization and recombination correction to
-    # helium-like ions, which changes the total by up to 0.6% where Na X dominates. Where the emission
-    # is negligible (below ~1e-89), IDL also differs because it reads the ionization fractions in
-    # single precision and uses a slightly different value of hc/k in the Boltzmann factors.
+    # helium-like ions, which changes the total by up to 0.6% through Na X. Below ~1e-89, IDL also
+    # differs as it reads the ionization fractions in single precision and uses an older value of hc/k.
     assert u.allclose(two_photon_python,
                       idl_result['two_photon_continuum'],
                       atol=1e-40*u.Unit('erg cm3 s-1 Angstrom-1'),
