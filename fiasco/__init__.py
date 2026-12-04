@@ -57,6 +57,7 @@ __all__ = [
     "list_elements",
     "list_ions",
     "get_isoelectronic_sequence",
+    "get_atmosphere_model",
     "get_dem_model",
     "line_ratio",
     "proton_electron_ratio",
