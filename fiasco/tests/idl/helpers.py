@@ -97,7 +97,7 @@ def setup_idl_environment(ascii_dbase_root,
         filters={'version_check': version_check},
     )
     try:
-        _ = env.run('print,!xuvtop', verbose=False)
+        _ = env.run('print,!xuvtop')
     except (hissw.util.SSWIDLError, hissw.util.IDLLicenseError):
         return None
     else:
