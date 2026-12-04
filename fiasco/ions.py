@@ -1705,10 +1705,12 @@ Using Datasets:
             raise MissingDatasetException(
                 f"{'rrcoeffs' if level_resolved else 'rrparams'} data missing for {self.ion_name}"
             )
-        return u.Quantity([
+        rate = u.Quantity([
             self._calculate_radiative_recombination_rate({k: params[k][i] for k in params.fields})
             for i in range(params['fit_type'].shape[0])
-        ]).squeeze().T
+        ])
+        # NOTE: Not squeezing as that also removes the temperature axis of a single temperature
+        return rate.T if level_resolved else rate[0]
 
     def _calculate_radiative_recombination_rate(self, params):
         if params['fit_type'] == 1 or params['fit_type'] == 2:
