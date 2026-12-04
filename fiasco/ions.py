@@ -1040,17 +1040,15 @@ Using Datasets:
             If "extrapolate", use the last two points to extrapolate above the temperature
             range, without exceeding the rate at the upper temperature boundary. If a `float`,
             fill in all values above the temperature range using that value. If `None`
-            (default), use the rate at the upper temperature boundary as the fill value.
-            If `None` and if there are zeros at the upper end of the rate data, if the
-            interpolation is done in log space, this is set to -inf to allow the zeros in
-            the data to propagate through to the final interpolated results.
+            (default), use the rate at the upper temperature boundary as the fill value,
+            or zero if the interpolation is done in log space and the rate data end
+            with zeros.
         fill_below: `str` or `float`, optional
             If "extrapolate", use the first two points to extrapolate below the temperature
             range. If a `float`, fill in all values below the temperature range using that
             value. If `None` (default), use the rate at the lower temperature boundary as
-            the fill value. If `None` and if there are zeros at the lower end of the rate
-            data, if the interpolation is done in log space, this is set to -inf to allow
-            the zeros in the data to propagate through to the final interpolated results.
+            the fill value, or zero if the interpolation is done in log space and the rate
+            data start with zeros.
         interpolator: callable, optional
             Interpolator to use. By default, this is `~scipy.interpolate.Akima1DInterpolator`
             with ``method='makima'``.
@@ -1433,9 +1431,9 @@ Using Datasets:
         Parameters
         ----------
         level_resolved: `bool`, optional
-            If True, return the level-resolved excitation autoionization rates.
+            If True, return the level-resolved direct ionization rates.
             These are interpolated directly from the associated data files.
-            See Section 1.2.1 of :cite:t:`chianti_dufresne_2024-1` for more information.
+            See Section 1.2.1 of :cite:t:`dufresne_chianti_2024-1` for more information.
             To access the associated level indices, use ``._dilvl['level_1']``.
         """
         if level_resolved and self._has_dataset('dilvl'):
@@ -1504,7 +1502,7 @@ Using Datasets:
         level_resolved: `bool`, optional
             If True, return the level-resolved excitation autoionization rates.
             These are interpolated directly from the associated data files.
-            See Section 1.2.1 of :cite:t:`chianti_dufresne_2024-1` for more information.
+            See Section 1.2.1 of :cite:t:`dufresne_chianti_2024-1` for more information.
             To access the associated level indices, use ``._ealvl['level_1']``.
         """
         if level_resolved and self._has_dataset('ealvl'):
@@ -1686,13 +1684,13 @@ Using Datasets:
         level_resolved: `bool`, optional
             If True, return the level-resolved radiative recombination rates. These are
             typically calculated using the first method as described above. See
-            Section 1.2.2 of :cite:t:`chianti_dufresne_2024-1` for more information.
+            Section 1.2.2 of :cite:t:`dufresne_chianti_2024-1` for more information.
 
         Returns
         -------
         : `~astropy.units.Quantity`
             Radiative recombination rate as a function of temperature. If ``level_resolved``
-            is True, this will have shape ``(l,n)`` where ``l`` is the number temperatures and
+            is True, this will have shape ``(l,n)`` where ``l`` is the number of temperatures and
             ``n`` is the number of levels and the rates correspond to the recombination rate out
             of the ground state and ``n-1`` metastable states. Otherwise, the result will have shape
             ``(l,)`` and corresponds to recombination out of the ground state.
@@ -1759,16 +1757,19 @@ Using Datasets:
         Parameters
         ----------
         density: `~astropy.units.Quantity`, optional
+            Electron density. If given, the rate is multiplied by the suppression factor of
+            :cite:t:`nikolic_suppression_2018`. This must be a scalar or have the same
+            shape as the temperature.
         level_resolved: `bool`, optional
             If True, return the level-resolved dielectronic recombination rates. These are
             typically calculated using the first method as described above. See Section 1.2.2
-            of :cite:t:`chianti_dufresne_2024-1` for more information.
+            of :cite:t:`dufresne_chianti_2024-1` for more information.
 
         Returns
         -------
         : `~astropy.units.Quantity`
             Dielectronic recombination rate as a function of temperature. If ``level_resolved``
-            is True, this will have shape ``(l,n)`` where ``l`` is the number temperatures and
+            is True, this will have shape ``(l,n)`` where ``l`` is the number of temperatures and
             ``n`` is the number of levels and the rates correspond to the recombination rate out
             of the ground state and ``n-1`` metastable states. Otherwise, the result will have shape
             ``(l,)`` and corresponds to recombination out of the ground state.
@@ -1997,6 +1998,8 @@ Using Datasets:
         Parameters
         ----------
         density: `~astropy.units.Quantity`, optional
+            Electron density used to suppress the dielectronic recombination rate.
+            See `dielectronic_recombination_rate`.
 
         See Also
         --------
