@@ -140,10 +140,7 @@ def test_idl_compare_free_bound(idl_env, all_ions, idl_input_args, dbase_version
     assert u.allclose(free_bound_python, idl_result['free_bound'], atol=None, rtol=0.005)
 
 
-# TODO: Mark as conditionally run once a version of the IDL code is released that includes this fix
-# This could either replace the v11.0 data that are used or could just include it in the v11.1 version to
-# test against.
-@pytest.mark.xfail(strict=True, reason='There is a bug in CHIANTI IDL <11.0.1 in choosing which levels are excluded in the free-bound calculation.')
+@pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
     script = """
     ; set temperature and wavelength
@@ -159,7 +156,11 @@ def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_ver
             free_bound_python = ion.free_bound(idl_input_args['wavelength'])
         except MissingDatasetException:
             continue
-        args = {**idl_input_args, 'atomic_number':ion.atomic_number, 'ionization_stage':ion.ionization_stage}
+        # At low temperatures the level-energy exponential in IDL can underflow
+        # for highly charged ions. Compare where the recombining ion is present.
+        is_formed = ion.next_ion().ionization_fraction > 0
+        assert is_formed.any(), ion.ion_name
+        args = {**idl_input_args, 'atomic_number': ion.atomic_number, 'ionization_stage': ion.ionization_stage}
         idl_result = run_idl_script(idl_env,
                                     script,
                                     args,
@@ -169,8 +170,10 @@ def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_ver
                                     chianti_idl_version,
                                     format_func={'free_bound': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')},
                                     write_file=False)
-        # Compare IDL and Python calculation
-        assert u.allclose(free_bound_python, idl_result['free_bound'], atol=None, rtol=0.01)
+        assert u.allclose(free_bound_python[is_formed],
+                          idl_result['free_bound'][is_formed],
+                          atol=None,
+                          rtol=0.01), ion.ion_name
 
 
 def test_idl_compare_free_free_radiative_loss(idl_env, ion_input_args, idl_input_args, hdf5_dbase_root, dbase_version, chianti_idl_version):
