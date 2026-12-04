@@ -22,9 +22,6 @@ def ion_input_args():
     return {
         'abundance': 'sun_coronal_1992_feldman_ext',
         'ionization_fraction': 'chianti',
-        # NOTE: this isn't used anywhere in the continuum calculations
-        # so just set it to a scalar value for efficiency.
-        'proton_electron_ratio': 0.83,
     }
 
 
@@ -97,10 +94,8 @@ def test_idl_compare_free_free(idl_env, all_ions, idl_input_args, dbase_version,
     assert u.allclose(free_free_python, idl_result['free_free'], atol=None, rtol=0.005)
 
 
-# TODO: Mark as conditionally run once a version of the IDL code is released that includes this fix
-# This could either replace the v11.0 data that are used or could just include it in the v11.1 version to
-# test against.
-@pytest.mark.xfail(strict=True, reason='There is a bug in CHIANTI IDL <11.0.1 in choosing which levels are excluded in the free-bound calculation.')
+# CHIANTI IDL 11.0.6 returns NaNs for the total free-bound spectrum with v8 and v9.
+@pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_free_bound(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
     script = """
     {% if chianti_idl_version | version_check('<', 9) %}
