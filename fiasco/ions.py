@@ -11,7 +11,7 @@ import scipy.special
 import warnings
 
 from astropy.utils.data import get_pkg_data_path
-from functools import cache, cached_property
+from functools import cached_property
 from scipy.interpolate import (
     Akima1DInterpolator,
     CubicSpline,
@@ -886,7 +886,6 @@ Using Datasets:
     def _rate_matrix_radiative_recombination(self) -> u.Unit('cm3 s-1'):
         rate_matrix = self._empty_rate_matrix()
         try:
-            # NOTE: Using copy to avoid in-place modification of cached property
             rr_rate_ground = self.next_ion().radiative_recombination_rate()
         except MissingDatasetException:
             rr_rate_ground = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
@@ -1420,7 +1419,6 @@ Using Datasets:
         """
         return IonCollection(self).spectrum(*args, **kwargs)
 
-    @cache
     @u.quantity_input
     def direct_ionization_rate(self, level_resolved=False) -> u.cm**3 / u.s:
         r"""
@@ -1481,7 +1479,6 @@ Using Datasets:
 
         return u.Quantity(cross_section_all)
 
-    @cache
     @u.quantity_input
     def excitation_autoionization_rate(self, level_resolved=False) -> u.cm**3 / u.s:
         r"""
@@ -1645,7 +1642,6 @@ Using Datasets:
             ea_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         return di_rate + ea_rate
 
-    @cache
     @u.quantity_input
     def radiative_recombination_rate(self, level_resolved=False) -> u.cm**3 / u.s:
         r"""
