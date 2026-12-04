@@ -102,7 +102,9 @@ print(idl_result_freebound['idl_script'])
 
 ################################################
 # Finally, let's compare the outputs for the two-photon
-# continuum emission.
+# continuum emission. Note that the two-ion model is not used
+# here to limit the memory needed to build this page, which
+# increases the largest difference from 0.6% to 3.4%.
 idl_result_twophoton = read_idl_test_output('twophoton_all_ions', LATEST_VERSION)
 ion_kwargs = {'abundance': idl_result_twophoton['abundance'],
               'ionization_fraction': idl_result_twophoton['ionization_fraction'],
