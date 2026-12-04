@@ -241,8 +241,9 @@ def test_idl_compare_free_bound_radiative_loss(idl_env, ion_input_args, idl_inpu
                       rtol=0.01)
 
 
-@pytest.mark.xfail()
-def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
+# CHIANTI IDL 11.0.6 stops in two_photon.pro when reading the upper level with v8 and v9.
+@pytest.mark.requires_dbase_version('>= 10')
+def test_idl_compare_two_photon(idl_env, ion_input_args, idl_input_args, hdf5_dbase_root, dbase_version, chianti_idl_version):
     script = """
     {% if chianti_idl_version | version_check('<', 9) %}
     ; set common block
@@ -283,12 +284,12 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
     defsysv,'!ioneq_file',''
     {% endif %}
     """
-    # NOTE: Extend wavelength range for the two-photon test
-    new_input_args = copy.deepcopy(idl_input_args)
-    new_input_args['temperature'] = 10**np.arange(4, 7.05, 0.05) * u.K
-    # Rebuild collection with new temperature range tuned for 2-photon comparison
-    all_ions = fiasco.IonCollection(*[ion._new_instance(temperature=new_input_args['temperature']) for ion in all_ions])
-    new_input_args['wavelength'] = np.arange(1,2000,1) * u.Angstrom
+    # Two-photon emission extends to lower temperatures and longer wavelengths.
+    new_input_args = {
+        **idl_input_args,
+        'temperature': 10**np.arange(4, 7.05, 0.05) * u.K,
+        'wavelength': np.arange(1, 2000) * u.Angstrom,
+    }
     idl_result = run_idl_script(idl_env,
                                 script,
                                 new_input_args,
@@ -297,5 +298,11 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
                                 dbase_version,
                                 chianti_idl_version,
                                 format_func={'two_photon_continuum': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')})
+    all_ions = build_ion_collection(hdf5_dbase_root, idl_result['temperature'], **ion_input_args)
     two_photon_python = all_ions.two_photon(idl_result['wavelength'], idl_result['density']).squeeze()
-    assert u.allclose(two_photon_python, idl_result['two_photon_continuum'], atol=None, rtol=0.005)
+    # IDL reads ionization fractions in single precision. In the faintest tails
+    # these can underflow to zero, so a relative tolerance alone is insufficient.
+    assert u.allclose(two_photon_python,
+                      idl_result['two_photon_continuum'],
+                      atol=1e-89 * u.Unit('erg cm3 s-1 Angstrom-1'),
+                      rtol=0.005)
