@@ -502,6 +502,11 @@ def test_suppressed_dielectronic_recombination_rate(ion, density, answer):
     assert u.allclose(dr_rate[0], answer)
 
 
+def test_radiative_recombination_rate_single_temperature(hdf5_dbase_root):
+    ion = fiasco.Ion('Fe 5', [1e6]*u.K, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion.radiative_recombination_rate().shape == ion.temperature.shape
+
+
 def test_total_recombination_rate_priority(ion):
     # This tests that in cases where the total recombination data in the trparams
     # files is available that it is prioritized over the sum of the DR and RR rates.
