@@ -363,12 +363,16 @@ def test_level_populations_correction(fe20, pops_no_correction, pops_with_correc
     pops_equal = u.isclose(pops_with_correction[:, i_corrected], pops_no_correction[:, i_corrected],
                            atol=0.0, rtol=1e-5)
     assert ~np.all(np.all(pops_equal, axis=0))
-    # All other levels should be unchanged (with some tolerance for renormalization)
+    # All other levels should be unchanged relative to each other. They are only rescaled when the
+    # corrected populations are renormalized, by a factor that is far from 1 where the ion is not formed.
     is_uncorrected = np.ones(pops_no_correction.shape[-1], dtype=bool)
     is_uncorrected[i_corrected] = False
-    i_uncorrected = np.where(is_uncorrected)
-    assert u.allclose(pops_with_correction[:, i_uncorrected], pops_no_correction[:, i_uncorrected],
-                      atol=0.0, rtol=1e-5)
+    i_uncorrected = np.where(is_uncorrected)[0]
+    scale = pops_with_correction[:, i_uncorrected[:1]] / pops_no_correction[:, i_uncorrected[:1]]
+    assert u.allclose(pops_with_correction[:, i_uncorrected],
+                      scale * pops_no_correction[:, i_uncorrected],
+                      atol=0.0,
+                      rtol=1e-10)
 
 
 @pytest.mark.requires_dbase_version('>= 8')
