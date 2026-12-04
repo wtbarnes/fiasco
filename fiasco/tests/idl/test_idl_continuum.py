@@ -97,11 +97,21 @@ def test_idl_compare_free_free(idl_env, all_ions, idl_input_args, dbase_version,
     assert u.allclose(free_free_python, idl_result['free_free'], atol=None, rtol=0.005)
 
 
-# TODO: Mark as conditionally run once a version of the IDL code is released that includes this fix
-# This could either replace the v11.0 data that are used or could just include it in the v11.1 version to
-# test against.
-@pytest.mark.xfail(strict=True, reason='There is a bug in CHIANTI IDL <11.0.1 in choosing which levels are excluded in the free-bound calculation.')
-def test_idl_compare_free_bound(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
+@pytest.fixture
+def free_bound_input_args(idl_input_args):
+    # NOTE: Up to at least v11.0.5, CHIANTI IDL only includes a level of the recombined ion in the
+    # free-bound continuum if the largest photon energy exceeds the energy of that level rather than
+    # the energy needed to ionize the ion from that level, which drops the emission from the excited
+    # levels of highly-charged ions (fixed in https://github.com/chianti-atomic/chianti-idl/pull/22).
+    # The photon energy at 1 Å exceeds the energy of every level such that IDL includes all levels.
+    # This point is not included in the comparison.
+    return {**idl_input_args, 'wavelength': np.insert(idl_input_args['wavelength'], 0, 1*u.Angstrom)}
+
+
+# NOTE: CHIANTI IDL v11.0.5 gives NaN for the free-bound continuum with the v8 and v9 databases, and
+# the results made with older versions of the IDL code have the bug described in free_bound_input_args.
+@pytest.mark.requires_dbase_version('>= 10')
+def test_idl_compare_free_bound(idl_env, all_ions, free_bound_input_args, dbase_version, chianti_idl_version):
     script = """
     {% if chianti_idl_version | version_check('<', 9) %}
     ; set common block
@@ -134,7 +144,7 @@ def test_idl_compare_free_bound(idl_env, all_ions, idl_input_args, dbase_version
     """
     idl_result = run_idl_script(idl_env,
                                 script,
-                                idl_input_args,
+                                free_bound_input_args,
                                 ['free_bound'],
                                 'freebound_all_ions',
                                 dbase_version,
@@ -142,14 +152,11 @@ def test_idl_compare_free_bound(idl_env, all_ions, idl_input_args, dbase_version
                                 format_func={'free_bound': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')})
     free_bound_python = all_ions.free_bound(idl_result['wavelength'])
     # Compare IDL and Python calculation
-    assert u.allclose(free_bound_python, idl_result['free_bound'], atol=None, rtol=0.005)
+    assert u.allclose(free_bound_python[:, 1:], idl_result['free_bound'][:, 1:], atol=None, rtol=0.005)
 
 
-# TODO: Mark as conditionally run once a version of the IDL code is released that includes this fix
-# This could either replace the v11.0 data that are used or could just include it in the v11.1 version to
-# test against.
-@pytest.mark.xfail(strict=True, reason='There is a bug in CHIANTI IDL <11.0.1 in choosing which levels are excluded in the free-bound calculation.')
-def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
+@pytest.mark.requires_dbase_version('>= 10')
+def test_idl_compare_free_bound_ion(idl_env, all_ions, free_bound_input_args, dbase_version, chianti_idl_version):
     script = """
     ; set temperature and wavelength
     temperature = {{ temperature | to_unit('K') | force_double_precision }}
@@ -161,10 +168,10 @@ def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_ver
     # ion rather than all being lumped into a single test that takes a really long time
     for ion in all_ions:
         try:
-            free_bound_python = ion.free_bound(idl_input_args['wavelength'])
+            free_bound_python = ion.free_bound(free_bound_input_args['wavelength'])
         except MissingDatasetException:
             continue
-        args = {**idl_input_args, 'atomic_number':ion.atomic_number, 'ionization_stage':ion.ionization_stage}
+        args = {**free_bound_input_args, 'atomic_number':ion.atomic_number, 'ionization_stage':ion.ionization_stage}
         idl_result = run_idl_script(idl_env,
                                     script,
                                     args,
@@ -174,8 +181,15 @@ def test_idl_compare_free_bound_ion(idl_env, all_ions, idl_input_args, dbase_ver
                                     chianti_idl_version,
                                     format_func={'free_bound': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')},
                                     write_file=False)
+        # NOTE: IDL splits the exponential factor into one for the photon energy and one for the energy of
+        # each level, the latter of which underflows to zero at low temperatures for highly-charged ions.
+        # These temperatures are excluded by only comparing where the recombining ion is formed.
+        is_formed = ion.next_ion().ionization_fraction > 0
         # Compare IDL and Python calculation
-        assert u.allclose(free_bound_python, idl_result['free_bound'], atol=None, rtol=0.01)
+        assert u.allclose(free_bound_python[is_formed, 1:],
+                          idl_result['free_bound'][is_formed, 1:],
+                          atol=None,
+                          rtol=0.01)
 
 
 def test_idl_compare_free_free_radiative_loss(idl_env, ion_input_args, idl_input_args, hdf5_dbase_root, dbase_version, chianti_idl_version):
@@ -243,7 +257,9 @@ def test_idl_compare_free_bound_radiative_loss(idl_env, ion_input_args, idl_inpu
                       rtol=0.01)
 
 
-@pytest.mark.xfail()
+# NOTE: CHIANTI IDL v11.0.5 cannot compute the two-photon continuum with the v8 and v9 databases, and
+# the results made with older versions of the IDL code differ from fiasco by up to 70% (v8.0.7).
+@pytest.mark.requires_dbase_version('>= 10')
 def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version, chianti_idl_version):
     script = """
     {% if chianti_idl_version | version_check('<', 9) %}
@@ -300,4 +316,10 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
                                 chianti_idl_version,
                                 format_func={'two_photon_continuum': lambda x: x*4*np.pi/1e40*u.Unit('erg cm3 s-1 Angstrom-1')})
     two_photon_python = all_ions.two_photon(idl_result['wavelength'], idl_result['density']).squeeze()
-    assert u.allclose(two_photon_python, idl_result['two_photon_continuum'], atol=None, rtol=0.005)
+    # NOTE: IDL does not apply the level-resolved ionization and recombination correction to
+    # helium-like ions, which changes the total by up to 0.6% through Na X. Below ~1e-89, IDL also
+    # differs as it reads the ionization fractions in single precision and uses an older value of hc/k.
+    assert u.allclose(two_photon_python,
+                      idl_result['two_photon_continuum'],
+                      atol=1e-40*u.Unit('erg cm3 s-1 Angstrom-1'),
+                      rtol=0.01)

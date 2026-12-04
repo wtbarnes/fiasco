@@ -553,6 +553,15 @@ def test_two_photon(request, ion_fixture_name, include_protons, expected):
     assert u.allclose(emission[30, 0, 0], expected)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
+def test_two_photon_includes_protons_by_default(c6):
+    # Proton collisions depopulate the upper level of the two-photon transition at high densities
+    kwargs = {'wavelength': 200 * u.Angstrom, 'electron_density': 1e12 * u.cm**(-3)}
+    emission = c6.two_photon(**kwargs)
+    assert u.allclose(emission, c6.two_photon(include_protons=True, **kwargs))
+    assert np.all(emission < c6.two_photon(include_protons=False, **kwargs))
+
+
 @pytest.mark.parametrize(('density', 'couple_density_to_temperature', 'expected_shape'), [
     (1e9*u.cm**(-3), False, (1,)),
     ([1e9,]*u.cm**(-3), False, (1,)),
