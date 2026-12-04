@@ -88,11 +88,13 @@ ion_kwargs = {'abundance': idl_result_freebound['abundance'],
               'proton_electron_ratio': 0.83}
 all_ions = [fiasco.Ion(ion_name, idl_result_freebound['temperature'], **ion_kwargs) for ion_name in fiasco.list_ions()]
 all_ions = fiasco.IonCollection(*all_ions)
-free_bound = all_ions.free_bound(idl_result_freebound['wavelength'])
-plot_idl_comparison(idl_result_freebound['wavelength'],
+# The first wavelength (1 Å) is only there so that IDL includes every level of each ion
+# (see the free-bound IDL comparison test) and is not shown.
+free_bound = all_ions.free_bound(idl_result_freebound['wavelength'][1:])
+plot_idl_comparison(idl_result_freebound['wavelength'][1:],
                     idl_result_freebound['temperature'],
                     free_bound,
-                    idl_result_freebound['free_bound'])
+                    idl_result_freebound['free_bound'][:, 1:])
 print(f"CHIANTI database {idl_result_freebound['database_version']}")
 print(f"CHIANTI IDL {idl_result_freebound['chianti_idl_version']}")
 print('IDL code to produce free-bound result:')
