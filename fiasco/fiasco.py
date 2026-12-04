@@ -116,7 +116,7 @@ def get_atmosphere_model(model,
     add_helium_parameters: `bool`, optional
         If True, add ionization fraction of He as a function of temperature and
         He abundance by computing the ionization fraction of He in equilibrium
-        using `~fiasco.element.equilibrium_ionization`. These parameters are
+        using `~fiasco.Element.equilibrium_ionization`. These parameters are
         required for the CT rate calculation.
     clip_monotonic_increasing: `bool`, optional
         If True, clip the table to include only rows where the temperature is increasing
