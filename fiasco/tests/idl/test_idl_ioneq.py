@@ -190,6 +190,7 @@ def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_en
     u.allclose(suppression.squeeze(), idl_result['suppression'], rtol=0.01)
 
 
+@pytest.mark.xfail(reason='The density-dependent rates are not implemented yet.', strict=True)
 @pytest.mark.requires_dbase_version('>= 11')
 @pytest.mark.parametrize('ion_name', ['C II',])
 @pytest.mark.parametrize('atmosphere_model', [None, 'avrett_atmosphere'])
