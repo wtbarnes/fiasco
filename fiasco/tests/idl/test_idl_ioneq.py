@@ -148,6 +148,7 @@ def test_level_resolved_ionization_rate_from_idl(
 @pytest.mark.requires_dbase_version('>= 10')
 @pytest.mark.parametrize('ion_name', [
     'Si IV',
+    'S III',  # has its own low-temperature correction
     'S V',
     'Fe XII',
     'Fe XIII',
