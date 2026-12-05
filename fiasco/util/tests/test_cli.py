@@ -79,6 +79,7 @@ def test_build_database_download_to_existing_tree(tmp_path, ascii_tree, check_da
 @pytest.mark.parametrize(('download_option', 'url'), [
     ([], f'http://download.chiantidatabase.org/CHIANTI_{cli.LATEST_VERSION}_database.tar.gz'),
     (['--version', '9.0.1'], 'http://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'),
+    (['--version', 'v9.0.1'], 'http://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'),
     (['--url', 'http://example.org/chianti.tar.gz'], 'http://example.org/chianti.tar.gz'),
 ])
 def test_build_database_download(tmp_path, check_database_arguments, download_option, url):
@@ -108,6 +109,13 @@ def test_build_database_not_a_tree(tmp_path, check_database_arguments, download_
                                 [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_dbase_root), *download_option])
     assert result.exit_code != 0
     assert 'no VERSION file' in result.output
+    assert not check_database_arguments
+
+
+def test_build_database_not_a_version(tmp_path, check_database_arguments):
+    result = CliRunner().invoke(cli.build_and_download_database, [str(tmp_path / 'chianti.h5'), '--version', 'latest'])
+    assert result.exit_code != 0
+    assert 'latest is not a version number' in result.output
     assert not check_database_arguments
 
 
