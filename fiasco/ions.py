@@ -1146,6 +1146,27 @@ Using Datasets:
         rates = np.where(rates<0, 0, rates)
         return rates
 
+    # NOTE: These two are cached as the populations are corrected with them at every density
+    @cached_property
+    def _cilvl_ionization_rate(self):
+        return self._level_resolved_rates_interpolation(
+            self._cilvl['temperature'],
+            self._cilvl['ionization_rate'],
+            log_space=True,
+            fill_below='extrapolate',
+            fill_above=0.0,
+        )
+
+    @cached_property
+    def _reclvl_recombination_rate(self):
+        return self._level_resolved_rates_interpolation(
+            self._reclvl['temperature'],
+            self._reclvl['recombination_rate'],
+            log_space=True,
+            fill_below=0.0,
+            fill_above='extrapolate',
+        )
+
     @u.quantity_input
     def _population_correction(self, population, density, rate_matrix):
         """
@@ -1171,24 +1192,12 @@ Using Datasets:
         # Quantity behavior that does not allow for adding these two compatible shapes together.
         numerator = np.zeros(population.shape)
         if self._has_dataset('cilvl'):
-            ionization_rate = self._level_resolved_rates_interpolation(
-                self._cilvl['temperature'],
-                self._cilvl['ionization_rate'],
-                log_space=True,
-                fill_below='extrapolate',
-                fill_above=0.0,
-            )
+            ionization_rate = self._cilvl_ionization_rate
             ionization_fraction_previous = self.previous_ion().ionization_fraction.value[:, np.newaxis]
             upper_index_ionization = self._cilvl['upper_level'] - 1
             numerator[:, upper_index_ionization] += (ionization_rate * ionization_fraction_previous).to_value('cm3 s-1')
         if self._has_dataset('reclvl'):
-            recombination_rate = self._level_resolved_rates_interpolation(
-                self._reclvl['temperature'],
-                self._reclvl['recombination_rate'],
-                log_space=True,
-                fill_below=0.0,
-                fill_above='extrapolate',
-            )
+            recombination_rate = self._reclvl_recombination_rate
             ionization_fraction_next = self.next_ion().ionization_fraction.value[:, np.newaxis]
             upper_index_recombination = self._reclvl['upper_level'] - 1
             numerator[:, upper_index_recombination] += (recombination_rate * ionization_fraction_next).to_value('cm3 s-1')
