@@ -18,7 +18,7 @@ except ImportError as e:
 import fiasco
 
 from fiasco.util import check_database
-from fiasco.util.setup_db import _get_chianti_dbase_url
+from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
 
 
 @click.command()
@@ -31,23 +31,32 @@ from fiasco.util.setup_db import _get_chianti_dbase_url
     'ascii_dbase',
     type=click.Path(path_type=pathlib.Path, file_okay=False, dir_okay=True),
     default=None,
-    help=('Path to the ASCII CHIANTI database tree. If not specified, a new copy is downloaded to '
-          'a new directory dbase in the same directory as the HDF5 database.'),
+    help=('Path to the top of the ASCII CHIANTI database tree, which is what !xuvtop points to '
+          'in IDL. If there is nothing at this path, the database is downloaded to it. '
+          'Default: a directory named dbase next to OUTPUT.'),
 )
 @click.option(
     '--url',
     type=str,
     default=None,
-    help='URL to download the ASCII CHIANTI database from.',
+    help=('URL of the tar file of the ASCII CHIANTI database to download. '
+          'Cannot be used with --version.'),
 )
 @click.option(
     '--version',
     type=str,
     default=None,
-    help='CHIANTI database version to use when downloading the ASCII database.',
+    help=('Version of the CHIANTI database to download, for example 9.0.1. '
+          f'Cannot be used with --url. Default: {LATEST_VERSION}.'),
 )
 def build_and_download_database(output, ascii_dbase, url, version):
-    """Build the HDF5 CHIANTI database from an ASCII database tree."""
+    """
+    Build the HDF5 CHIANTI database at OUTPUT from an ASCII database tree.
+
+    The ASCII database is downloaded first if it is not there. To build from
+    a tree that is already there, pass its path with --ascii-dbase and leave
+    out --url and --version. Nothing is done if OUTPUT exists.
+    """
     if url is not None and version is not None:
         raise click.UsageError('Specify either --url or --version, not both.')
     hdf5_dbase_root = pathlib.Path(output)
@@ -83,36 +92,47 @@ def build_and_download_database(output, ascii_dbase, url, version):
     '--rates',
     'calculate_rates',
     is_flag=True,
-    help=('Calculate ionization fraction using the ionization and recombination rates. '
-          'Default is to use the precomputed ionization fractions in the database.')
+    help=('Calculate the ionization fractions from the ionization and recombination rates. '
+          'By default, the tabulated ionization fractions in the database are used.')
 )
 @click.option(
     '--temperature',
     type=(float, float, int),
     default=(4,9,100),
-    help='Temperature minimum, maximum, and number of points in log space.'
+    show_default=True,
+    help=('Minimum and maximum of the base 10 logarithm of the temperature in K, '
+          'and the number of temperatures.')
 )
 @click.option(
     '--ion',
     'ion_names',
     multiple=True,
     type=str,
-    help='Plot only certain ions. By default, all ions of the given element are plotted.',
+    help=('Name of an ion to plot, for example "Fe XVI" or "Fe 16". Can be given more than once. '
+          'By default, all ions of the element are plotted.'),
 )
 @click.option(
     '--filename',
     type=click.Path(path_type=pathlib.Path, file_okay=True, dir_okay=False),
     default=None,
-    help='Path to save plot to. By default, plot appears in an interactive window.'
+    help=('File to save the plot to. The format is set by the extension, for example .png or .pdf. '
+          'By default, the plot is shown in a window.')
 )
 @click.option(
     '--database',
     type=click.Path(path_type=pathlib.Path, file_okay=True, dir_okay=False),
     default=None,
-    help='Path to HDF5 CHIANTI database. If not specified, use default database.'
+    help=('Path to the HDF5 CHIANTI database. By default, the database in the fiasco '
+          'configuration is used.')
 )
 def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names, filename, database):
-    """Make a quick-look plot of the ionization fraction in equilibrium as a function of temperature."""
+    """
+    Make a quick-look plot of the ionization fractions in equilibrium of ELEMENT.
+
+    ELEMENT is the name or the symbol of an element, for example iron or Fe.
+    The fraction of each of its ions is plotted against temperature, and
+    labeled with the ionization stage.
+    """
     temperature = np.logspace(*temperature) * u.K
     el = fiasco.Element(element, temperature, hdf5_dbase_root=database)
     if not ion_names:
