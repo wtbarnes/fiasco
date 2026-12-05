@@ -826,6 +826,16 @@ def test_n_levels_metastable(ion_name, n_levels, hdf5_dbase_root):
     assert ion._n_levels_metastable == n_levels
 
 
+@pytest.mark.parametrize('ion_temperature', [
+    [5e3, 8e3] * u.K,  # below the tabulated ionization fractions
+    [1e6] * u.K,  # far above where He I forms
+])
+def test_n_levels_metastable_any_temperature(ion_temperature, hdf5_dbase_root):
+    # The levels are found at the temperature of the largest tabulated ionization fraction
+    ion = fiasco.Ion('He I', ion_temperature, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion._n_levels_metastable == 1
+
+
 def test_bc_ionization_rate(c4):
     rate = c4._bc_ionization_rate()
     assert rate.shape == temperature.shape
