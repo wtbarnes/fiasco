@@ -1902,7 +1902,7 @@ Using Datasets:
         logT = np.log10(self.temperature.to_value('K'))
         psi = 1 + c_i[2]*np.exp(-((logT-c_i[0])/np.sqrt(2)/c_i[1])**2) + c_i[5]*np.exp(-((logT-c_i[3])/np.sqrt(2)/c_i[4])**2)
         if Z_iso < 5:
-            psi = 2*psi/(1 + np.exp(-2.5e4*u.K*self.charge_state**2/self.temperature))
+            psi = 2*psi/(1 + np.exp(-np.sqrt(2.5e4*u.K*self.charge_state**2/self.temperature)))
         return A_N*psi
 
     @needs_dataset('ctrlvl')
