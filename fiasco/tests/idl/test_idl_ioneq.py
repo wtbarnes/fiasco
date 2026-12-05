@@ -109,6 +109,7 @@ def test_recombination_rate_from_idl(ion_name, temperature, idl_env, dbase_versi
 @pytest.mark.requires_dbase_version('>= 10')
 @pytest.mark.parametrize('ion_name', [
     'Si IV',
+    'S III',  # has its own low-temperature correction
     'S V',
     'Fe XII',
     'Fe XIII',
