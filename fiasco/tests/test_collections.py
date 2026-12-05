@@ -129,7 +129,7 @@ def test_radiative_loss(collection, hdf5_dbase_root):
     rl = collection.radiative_loss(density)
     assert rl.shape == (len(temperature), len(density))
     # These values have not been checked for correctness
-    u.allclose(rl[0], [3.90235371e-24, 4.06540902e-24, 4.08411295e-24] * u.erg * u.cm**3 / u.s)
+    assert u.allclose(rl[0], [3.94712758e-24, 4.10945014e-24, 4.12808010e-24] * u.erg * u.cm**3 / u.s)
 
 
 @pytest.mark.requires_dbase_version('>= 8')
@@ -140,7 +140,7 @@ def test_radiative_loss_bound_bound(collection, hdf5_dbase_root):
     rl = collection.bound_bound_radiative_loss(density)
     assert rl.shape == (len(temperature), len(density))
     # These values have not been checked for correctness
-    u.allclose(rl[0], [3.90235371e-24, 4.06540902e-24, 4.08411295e-24] * u.erg * u.cm**3 / u.s)
+    assert u.allclose(rl[0], [3.94712758e-24, 4.10945014e-24, 4.12808010e-24] * u.erg * u.cm**3 / u.s)
 
 @pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('index','expected'),
@@ -150,7 +150,7 @@ def test_radiative_loss_free_free(collection, index, expected):
     rl = collection.free_free_radiative_loss()
     assert rl.shape == collection.temperature.shape
     # This value has not been checked for correctness
-    u.isclose(rl[index], expected * u.erg * u.cm**3 / u.s)
+    assert u.isclose(rl[index], expected * u.erg * u.cm**3 / u.s)
 
 @pytest.mark.requires_dbase_version('>= 9.0.1')
 @pytest.mark.parametrize(('index','expected'),
@@ -164,7 +164,7 @@ def test_radiative_loss_free_free_itoh(collection, index, expected):
     rl = collection.free_free_radiative_loss(use_itoh=True)
     assert rl.shape == collection.temperature.shape
     # This value has not been checked for correctness
-    u.isclose(rl[index], expected * u.erg * u.cm**3 / u.s)
+    assert u.isclose(rl[index], expected * u.erg * u.cm**3 / u.s)
 
 
 @pytest.mark.requires_dbase_version('>= 8')
@@ -172,7 +172,7 @@ def test_radiative_loss_free_bound(collection):
     rl = collection.free_bound_radiative_loss()
     assert rl.shape == collection.temperature.shape
     # This value has not been checked for correctness
-    u.isclose(rl[0], 1.13808317e-33 * u.erg * u.cm**3 / u.s)
+    assert u.isclose(rl[0], 1.13808317e-33 * u.erg * u.cm**3 / u.s)
 
 
 def test_radiative_loss_temperature_density_coupling(another_collection):

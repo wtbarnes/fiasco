@@ -1644,7 +1644,7 @@ Using Datasets:
             row = {f'p_{i}':0*u.eV for i in range(6)}
         # NOTE: Per the footnote to Table 5 of Nikolic et al. (2018), there are two special cases for
         # the p_0 coefficient for H-,He-,and Ne-like ions and for Si-like S III
-        if self.ion_name == 'S III':
+        if self.ion_name_roman == 'S III':
             row['p_0'] = 17.6874 * u.eV
         if self.isoelectronic_sequence in ['H', 'He', 'Ne']:
             row['p_0'] = 20*scipy.special.erfc(2*(x-x_a0)) * u.eV
@@ -1695,7 +1695,7 @@ Using Datasets:
         logT = np.log10(self.temperature.to_value('K'))
         psi = 1 + c_i[2]*np.exp(-((logT-c_i[0])/np.sqrt(2)/c_i[1])**2) + c_i[5]*np.exp(-((logT-c_i[3])/np.sqrt(2)/c_i[4])**2)
         if Z_iso < 5:
-            psi = 2*psi/(1 + np.exp(-2.5e4*u.K*self.charge_state**2/self.temperature))
+            psi = 2*psi/(1 + np.exp(-np.sqrt(2.5e4*u.K*self.charge_state**2/self.temperature)))
         return A_N*psi
 
     @cached_property
