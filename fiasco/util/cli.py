@@ -7,6 +7,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pathlib
 
+from packaging.version import InvalidVersion, Version
+
 # NOTE: The scripts are installed with or without the "cli" extra, so say how to get click.
 # matplotlib is always there, as plasmapy needs it.
 try:
@@ -19,6 +21,14 @@ import fiasco
 
 from fiasco.util import check_database, parse_ion_name, read_chianti_version
 from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
+
+
+def _parse_version(ctx, param, value):
+    # NOTE: The URL is made from the version, and "v9.0.1" would be looked for as "vv9.0.1"
+    try:
+        return value if value is None else str(Version(value))
+    except InvalidVersion:
+        raise click.BadParameter(f'{value} is not a version number.')
 
 
 @click.command()
@@ -47,6 +57,7 @@ from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
     '--version',
     type=str,
     default=None,
+    callback=_parse_version,
     help=('Version of the CHIANTI database to download, for example 9.0.1. '
           f'Cannot be used with --url. Default: {LATEST_VERSION}.'),
 )
