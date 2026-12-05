@@ -47,14 +47,16 @@ def build_and_download_database(output, ascii_dbase, url, version):
     if hdf5_dbase_root.exists():
         click.echo(f'HDF5 database already exists at {hdf5_dbase_root}')
         return
-    if url is None:
-        url = _get_chianti_dbase_url(version=version)
     ascii_dbase_root = ascii_dbase
     if ascii_dbase_root is None:
         ascii_dbase_root = hdf5_dbase_root.parent / 'dbase'
+    # NOTE: This has to come before the default URL is set, as an existing tree is only
+    # a problem when a download is asked for
     if (url is not None or version is not None) and ascii_dbase_root.exists():
         raise click.UsageError(f'ASCII database already exists at {ascii_dbase_root}. '
                                'Specify URL, version, or existing path.')
+    if url is None:
+        url = _get_chianti_dbase_url(version=version)
     kwargs = {
         'ask_before': False,
         'check_chianti_version': False,
