@@ -32,7 +32,8 @@ from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
     type=click.Path(path_type=pathlib.Path, file_okay=False, dir_okay=True),
     default=None,
     help=('Path to the top of the ASCII CHIANTI database tree, which is what !xuvtop points to '
-          'in IDL. If there is nothing at this path, the database is downloaded to it. '
+          'in IDL. If there is nothing at this path, or an empty directory, the database is '
+          'downloaded to it. '
           'Default: a directory named dbase next to OUTPUT.'),
 )
 @click.option(
@@ -66,11 +67,17 @@ def build_and_download_database(output, ascii_dbase, url, version):
     ascii_dbase_root = ascii_dbase
     if ascii_dbase_root is None:
         ascii_dbase_root = hdf5_dbase_root.parent / 'dbase'
-    # NOTE: This has to come before the default URL is set, as an existing tree is only
-    # a problem when a download is asked for
-    if (url is not None or version is not None) and ascii_dbase_root.exists():
-        raise click.UsageError(f'ASCII database already exists at {ascii_dbase_root}. '
-                               'Specify URL, version, or existing path.')
+    # NOTE: As in check_database, a tree is there if it has a VERSION file
+    if (ascii_dbase_root / 'VERSION').is_file():
+        # NOTE: This has to come before the default URL is set, as an existing tree is only
+        # a problem when a download is asked for
+        if url is not None or version is not None:
+            raise click.UsageError(f'ASCII database already exists at {ascii_dbase_root}. '
+                                   'Specify URL, version, or existing path.')
+    elif ascii_dbase_root.is_dir() and any(ascii_dbase_root.iterdir()):
+        raise click.UsageError(f'There is no ASCII database at {ascii_dbase_root}, as it has no VERSION file, '
+                               'and the database is not downloaded to it, as it is not empty. '
+                               'Pass the top of a database tree or an empty directory.')
     if url is None:
         url = _get_chianti_dbase_url(version=version)
     kwargs = {
