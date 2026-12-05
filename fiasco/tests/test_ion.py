@@ -518,6 +518,20 @@ def test_radiative_recombination_rate_single_temperature(hdf5_dbase_root):
     assert ion.radiative_recombination_rate().shape == ion.temperature.shape
 
 
+def test_excitation_autoionization_rate_without_scaling(hdf5_dbase_root):
+    # Cl III has an easplups file but no scaling factors in diparams.
+    cl3 = fiasco.Ion('Cl III', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    ea = cl3.excitation_autoionization_rate()
+    assert ea.shape == cl3.temperature.shape
+    assert ea.unit == u.cm**3 / u.s
+    assert np.all(ea == 0)
+    direct = cl3.direct_ionization_rate()
+    assert np.all(direct > 0)
+    assert u.allclose(cl3.ionization_rate(), direct, rtol=0)
+    with pytest.raises(MissingDatasetException, match='ealvl'):
+        cl3.excitation_autoionization_rate(level_resolved=True)
+
+
 def test_total_recombination_rate_priority(ion):
     # This tests that in cases where the total recombination data in the trparams
     # files is available that it is prioritized over the sum of the DR and RR rates.

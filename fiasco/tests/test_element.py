@@ -83,6 +83,14 @@ def test_equilibrium_ionization(hdf5_dbase_root):
     assert carbon.equilibrium_ionization() is ionization_fraction
 
 
+def test_chlorine_equilibrium_ionization(hdf5_dbase_root):
+    # The rate matrix includes Cl III, whose diparams file has no EA scaling factors.
+    chlorine = fiasco.Element('Cl', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    fractions = chlorine.equilibrium_ionization()
+    assert fractions.shape == temperature.shape + (chlorine.atomic_number + 1,)
+    assert u.allclose(fractions.sum(axis=1), 1)
+
+
 @pytest.mark.requires_dbase_version('>= 11')
 def test_equilibrium_ionization_density(hdf5_dbase_root):
     temperature = 10**np.arange(4, 6, 0.1)*u.K

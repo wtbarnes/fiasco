@@ -1571,6 +1571,12 @@ Using Datasets:
                 interpolator_kwargs={'bc_type': 'natural'},
             )
         elif (not level_resolved) and self._has_dataset('easplups', 'diparams'):
+            # DiparamsParser repeats the EA factors for each direct ionization row.
+            # A scalar marks an absent factor list (Cl III). Even a single factor
+            # is stored as an array and can scale several transitions.
+            scaling = self._diparams['ea'][0]
+            if scaling.isscalar:
+                return u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
             c = const.h**2/(2. * np.pi * const.m_e)**(1.5)
             kBTE = np.outer(self.thermal_energy, 1.0/self._easplups['delta_energy'])
             # NOTE: Transpose here to make final dimensions compatible with multiplication with
@@ -1582,14 +1588,9 @@ Using Datasets:
                                             kBTE,
                                             self._easplups['bt_c'].value,
                                             self._easplups['bt_type'])
-            # NOTE: Use just the first row as the EA scaling from the diparams files is the same
-            # for all rows as it is not related to the number of lines included in the DI calculation.
-            # They are contained in this datastructure as a result of the quirk of them being stored in
-            # the diparams file in the database.
-            scaling = self._diparams['ea'][0][:, np.newaxis]
             # NOTE: The 1/omega multiplicity factor is already included in the scaled upsilon
             # values provided by CHIANTI
-            rate = c * scaling * upsilon * np.exp(-1 / kBTE) / np.sqrt(self.thermal_energy)
+            rate = c * scaling[:, np.newaxis] * upsilon * np.exp(-1 / kBTE) / np.sqrt(self.thermal_energy)
             return rate.sum(axis=0)
         else:
             raise MissingDatasetException(

@@ -84,6 +84,28 @@ def test_rate_from_idl(
     assert u.allclose(getattr(ion, fiasco_function)(), idl_result['rate'], rtol=rtol)
 
 
+def test_cl_iii_ionization_from_idl(temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root):
+    script = """
+    temperature = {{ temperature | to_unit('K') | force_double_precision }}
+    total = ioniz_rate('{{ ion_name }}', temperature, di_rates=direct, ea_rates=ea)
+    """
+    ion = fiasco.Ion('Cl III', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    rates = ['direct', 'ea', 'total']
+    result = run_idl_script(
+        idl_env,
+        script,
+        {'temperature': temperature, 'ion_name': ion._ion_name},
+        rates,
+        f'ionization_components_{ion.atomic_number}_{ion.ionization_stage}',
+        dbase_version,
+        chianti_idl_version,
+        format_func={name: lambda x: x*u.Unit('cm3 s-1') for name in rates},
+    )
+    assert u.allclose(ion.excitation_autoionization_rate(), result['ea'], rtol=0)
+    assert u.allclose(ion.direct_ionization_rate(), result['direct'], rtol=0.05)
+    assert u.allclose(ion.ionization_rate(), result['total'], rtol=0.05)
+
+
 @pytest.mark.requires_dbase_version('>= 11')
 @pytest.mark.parametrize('ion_name', ['C II',])
 @pytest.mark.parametrize(('idl_function', 'fiasco_function'), [
