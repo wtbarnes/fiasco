@@ -138,7 +138,7 @@ def build_and_download_database(output, ascii_dbase, url, version):
 )
 @click.option(
     '--database',
-    type=click.Path(path_type=pathlib.Path, file_okay=True, dir_okay=False),
+    type=click.Path(path_type=pathlib.Path, file_okay=True, dir_okay=False, exists=True),
     default=None,
     help=('Path to the HDF5 CHIANTI database. By default, the database in the fiasco '
           'configuration is used.')
