@@ -25,26 +25,31 @@ def check_database_arguments(monkeypatch):
     return arguments
 
 
-def test_build_database_from_existing_tree(tmp_path, check_database_arguments):
-    ascii_dbase_root = tmp_path / 'chianti'
-    ascii_dbase_root.mkdir()
+@pytest.fixture
+def ascii_tree(tmp_path):
+    # NOTE: The VERSION file is what makes a directory an ASCII database
+    ascii_tree = tmp_path / 'chianti'
+    ascii_tree.mkdir()
+    (ascii_tree / 'VERSION').write_text('11.0.2\n')
+    return ascii_tree
+
+
+def test_build_database_from_existing_tree(tmp_path, ascii_tree, check_database_arguments):
     hdf5_dbase_root = tmp_path / 'chianti.h5'
     result = CliRunner().invoke(cli.build_and_download_database,
-                                [str(hdf5_dbase_root), '--ascii-dbase', str(ascii_dbase_root)])
+                                [str(hdf5_dbase_root), '--ascii-dbase', str(ascii_tree)])
     assert result.exit_code == 0, result.output
     assert check_database_arguments['hdf5_dbase_root'] == hdf5_dbase_root
-    assert check_database_arguments['ascii_dbase_root'] == ascii_dbase_root
+    assert check_database_arguments['ascii_dbase_root'] == ascii_tree
 
 
 @pytest.mark.parametrize('download_option', [
     ['--version', '9.0.1'],
     ['--url', 'http://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'],
 ])
-def test_build_database_download_to_existing_tree(tmp_path, check_database_arguments, download_option):
-    ascii_dbase_root = tmp_path / 'chianti'
-    ascii_dbase_root.mkdir()
+def test_build_database_download_to_existing_tree(tmp_path, ascii_tree, check_database_arguments, download_option):
     result = CliRunner().invoke(cli.build_and_download_database,
-                                [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_dbase_root), *download_option])
+                                [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_tree), *download_option])
     assert result.exit_code != 0
     assert 'already exists' in result.output
     assert not check_database_arguments
@@ -61,6 +66,28 @@ def test_build_database_download(tmp_path, check_database_arguments, download_op
     assert check_database_arguments['ascii_dbase_url'] == url
     # Without --ascii-dbase, the tree is downloaded to a directory next to the HDF5 database
     assert check_database_arguments['ascii_dbase_root'] == tmp_path / 'dbase'
+
+
+@pytest.mark.parametrize('download_option', [[], ['--version', '9.0.1']])
+def test_build_database_download_to_empty_directory(tmp_path, check_database_arguments, download_option):
+    ascii_dbase_root = tmp_path / 'chianti'
+    ascii_dbase_root.mkdir()
+    result = CliRunner().invoke(cli.build_and_download_database,
+                                [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_dbase_root), *download_option])
+    assert result.exit_code == 0, result.output
+    assert check_database_arguments['ascii_dbase_root'] == ascii_dbase_root
+
+
+@pytest.mark.parametrize('download_option', [[], ['--version', '9.0.1']])
+def test_build_database_not_a_tree(tmp_path, check_database_arguments, download_option):
+    # A directory above or below the top of the tree, for example, has files and no VERSION file
+    ascii_dbase_root = tmp_path / 'chianti'
+    (ascii_dbase_root / 'dbase').mkdir(parents=True)
+    result = CliRunner().invoke(cli.build_and_download_database,
+                                [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_dbase_root), *download_option])
+    assert result.exit_code != 0
+    assert 'no VERSION file' in result.output
+    assert not check_database_arguments
 
 
 def test_build_database_url_and_version(tmp_path, check_database_arguments):
