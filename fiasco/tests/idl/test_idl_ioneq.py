@@ -191,18 +191,42 @@ def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_en
     assert u.allclose(idl_result['suppression'], suppression.squeeze(), rtol=1e-3)
 
 
-@pytest.mark.xfail(reason='The density-dependent rates are not implemented yet.', strict=True)
+# NOTE: The level-resolved ionization and charge transfer rates are tabulated in steps of up to 0.4 dex
+# in temperature, over which they change by orders of magnitude. The IDL software fits a spline to the
+# four points around each temperature and fiasco fits one spline to all of the points. Between the
+# tabulated temperatures of the excitation autoionization rates of C II, the IDL software is up to 63%
+# above a rate that falls as exp(-E/kT) and fiasco is within 13% of it, and the ionization rate of C II
+# is up to 21% from that of the IDL software. So that the rest of the model is compared with a narrow
+# tolerance, the comparisons below use the interpolation of the IDL software.
 @pytest.mark.requires_dbase_version('>= 11')
-@pytest.mark.parametrize('ion_name', ['C II',])
-@pytest.mark.parametrize('atmosphere_model', [None, 'avrett_atmosphere'])
+@pytest.mark.parametrize(('ion_name', 'atmosphere_model', 'rtol_ionization', 'rtol_recombination'), [
+    ('C I', None, 1e-3, 1e-4),  # only has level-resolved direct ionization rates
+    ('C I', 'avrett_atmosphere', 1e-3, 1e-4),
+    ('C II', None, 1e-3, 1e-4),
+    ('C II', 'avrett_atmosphere', 1e-3, 1e-4),
+    # Si III has no level-resolved ionization rates. The rates out of its levels are scaled from its
+    # rate without a density, which is 5% from that of the IDL software at 10^4 K.
+    ('Si III', None, 0.06, 1e-4),
+    # Below 10^4.5 K, Si III is mostly ionized by charge transfer with He II. The fraction of He II is
+    # calculated here and read from a file by the IDL software, and the two differ by up to 19%. The
+    # model atmosphere is also interpolated in another way, which changes the recombination rate by 3%.
+    ('Si III', 'avrett_atmosphere', 0.2, 0.04),
+])
 def test_advanced_model_rates_from_idl(
-    ion_name, atmosphere_model, temperature, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root
+    ion_name,
+    atmosphere_model,
+    rtol_ionization,
+    rtol_recombination,
+    idl_env,
+    idl_interpolation,
+    dbase_version,
+    chianti_idl_version,
+    hdf5_dbase_root,
 ):
-    # Compare density-dependent rates for advanced model ions
-    # This tests the output of ch_adv_model_rates.pro which outputs
-    # both the ionization and recombination rates
-    # should also test with and without a model atmosphere
     script = """
+    ; The level populations and the abundance of He are taken from these files
+    !abund_file = FILEPATH('{{ abundance }}.abund', ROOT_DIR=!xuvtop, SUBDIR=['abundance', 'archive'])
+    !ioneq_file = FILEPATH('chianti.ioneq', ROOT_DIR=!xuvtop, SUBDIR='ioneq')
     temperature = {{ temperature | to_unit('K') | force_double_precision }}
     density = {{ density | to_unit('cm-3') | force_double_precision }}
     {% if atmosphere_model %}
@@ -210,19 +234,28 @@ def test_advanced_model_rates_from_idl(
                                ROOT_DIR=!xuvtop, $
                                SUBDIR=['ancillary_data', 'advanced_models', 'model_atmospheres'])
     params = ch_adv_model_setup(temperature, /ct, atmosphere_file=atmosphere_file)
-    rate = ch_adv_model_rates('{{ ion_name }}', temperature, density, model_atm=params.ct_model)
+    rate = ch_adv_model_rates('{{ ion_name }}', temperature, density, n_levels={{ n_levels }}, $
+                              model_atm=params.ct_model)
     {% else %}
-    rate = ch_adv_model_rates('{{ ion_name }}', temperature, density)
+    rate = ch_adv_model_rates('{{ ion_name }}', temperature, density, n_levels={{ n_levels }})
     {% endif %}
     ionization_rate = rate.final_ioniz
     recombination_rate = rate.final_recomb
     """
-    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    temperature = 10**np.arange(4, 6, 0.1) * u.K
     density = 1e15*u.K*u.cm**(-3)/temperature
+    abundance = 'sun_coronal_1992_feldman_ext'
+    ion = fiasco.Ion(ion_name, temperature, abundance=abundance, hdf5_dbase_root=hdf5_dbase_root)
+    atmosphere = None
+    if atmosphere_model is not None:
+        atmosphere = fiasco.get_atmosphere_model(atmosphere_model, abundance=abundance, hdf5_dbase_root=hdf5_dbase_root)
     input_args = {
         'temperature': temperature,
         'density': density,
         'ion_name': ion._ion_name,
+        # The number of levels in the level populations, which ch_calc_ioneq passes in the same way
+        'n_levels': ion._advanced_model_levels,
+        'abundance': abundance,
         'atmosphere_model': atmosphere_model,
     }
     atm_name = 'no_atm' if atmosphere_model is None else atmosphere_model
@@ -239,10 +272,12 @@ def test_advanced_model_rates_from_idl(
                      'recombination_rate': lambda x: x*u.Unit('cm3 s-1')}
     )
     assert u.allclose(
-        ion.ionization_rate(density=density).T, idl_result['ionization_rate'], rtol=1e-6
+        ion.ionization_rate(density=density, atmosphere=atmosphere), idl_result['ionization_rate'], rtol=rtol_ionization
     )
     assert u.allclose(
-        ion.recombination_rate(density=density).T, idl_result['recombination_rate'], rtol=1e-6
+        ion.recombination_rate(density=density, atmosphere=atmosphere),
+        idl_result['recombination_rate'],
+        rtol=rtol_recombination,
     )
 
 
