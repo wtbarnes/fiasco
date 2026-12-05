@@ -181,6 +181,14 @@ def test_plot_ionization_equilibrium_ion_of_other_element(tmp_path, hdf5_dbase_r
     assert not filename.exists()
 
 
+def test_plot_ionization_equilibrium_missing_database(tmp_path):
+    # NOTE: Without the check, fiasco asks whether to build a database at this path
+    result = CliRunner().invoke(cli.plot_ionization_equilibrium, ['He', '--database', str(tmp_path / 'chianti.h5')])
+    assert result.exit_code != 0
+    assert 'does not exist' in result.output
+    assert 'Build it now?' not in result.output
+
+
 def test_plot_ionization_equilibrium_rates(plot_helium, hdf5_dbase_root):
     helium = fiasco.Element('He', np.logspace(4, 9, 100)*u.K, hdf5_dbase_root=hdf5_dbase_root)
     tabulated = plot_helium('--ion', 'He II').lines[0].get_ydata()
