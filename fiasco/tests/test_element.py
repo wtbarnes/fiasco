@@ -76,9 +76,33 @@ def test_equilibrium_ionization(hdf5_dbase_root):
     # NOTE: Using an element with Z>1 so that we are testing the full rate matrix
     # computation. Using C here because we are already using this for the gallery
     carbon = fiasco.Element('C', temperature, hdf5_dbase_root=hdf5_dbase_root)
-    ionization_fraction = carbon.equilibrium_ionization
+    ionization_fraction = carbon.equilibrium_ionization()
     assert ionization_fraction.shape == carbon.temperature.shape + (carbon.atomic_number + 1,)
     assert u.allclose(ionization_fraction[33, 5], carbon[5].ionization_fraction[33], rtol=5e-4)
+    # Without a density it is only calculated once
+    assert carbon.equilibrium_ionization() is ionization_fraction
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_equilibrium_ionization_density(hdf5_dbase_root):
+    temperature = 10**np.arange(4, 6, 0.1)*u.K
+    carbon = fiasco.Element('C', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    density = 1e15*u.K*u.cm**(-3)/temperature
+    low_density = carbon.equilibrium_ionization()
+    with_density = carbon.equilibrium_ionization(density=density)
+    assert with_density.shape == low_density.shape
+    assert u.allclose(with_density.sum(axis=1), 1)
+    # With less dielectronic recombination and the ionization out of the metastable levels,
+    # C III and C V form at lower temperatures and there is twice as much C IV
+    assert u.allclose(temperature[low_density.argmax(axis=0)][[2, 4]], 10**np.array([4.9, 5.6])*u.K)
+    assert u.allclose(temperature[with_density.argmax(axis=0)][[2, 4]], 10**np.array([4.7, 5.5])*u.K)
+    assert u.allclose(low_density[:, 3].max(), 0.261, atol=1e-3)
+    assert u.allclose(with_density[:, 3].max(), 0.573, atol=1e-3)
+    # Charge transfer needs a model atmosphere as well
+    atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
+    with_atmosphere = carbon.equilibrium_ionization(density=density, atmosphere=atmosphere)
+    assert u.allclose(with_atmosphere.sum(axis=1), 1)
+    assert u.allclose(np.abs(with_atmosphere - with_density).max(), 0.030, atol=1e-3)
 
 
 def test_element_repr(element):

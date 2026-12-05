@@ -34,6 +34,35 @@ def test_get_dem_model(model_name, hdf5_dbase_root):
         assert cname in dem_table.colnames
 
 
+@pytest.mark.requires_dbase_version('>= 11')
+def test_get_atmosphere_model(hdf5_dbase_root):
+    atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
+    assert isinstance(atmosphere, astropy.table.QTable)
+    # The parameters are interpolated in temperature, so only the rows where it rises are kept
+    assert len(atmosphere) == 112
+    assert np.all(np.diff(atmosphere['temperature']) > 0)
+    assert u.allclose(atmosphere['temperature'][[0, -1]], [4400, 1586000]*u.K)
+    for name in ['electron density', 'H density']:
+        assert atmosphere[name].unit.is_equivalent('cm-3')
+    assert u.allclose(atmosphere['H I fraction'] + atmosphere['H II fraction'], 1)
+    helium = atmosphere['He I fraction'] + atmosphere['He II fraction'] + atmosphere['He III fraction']
+    assert u.allclose(helium, 1)
+    # He is neutral at the lowest temperature and has lost both electrons at the highest
+    assert u.allclose(atmosphere['He I fraction'][0], 1)
+    assert u.allclose(atmosphere['He III fraction'][-1], 1, rtol=1e-4)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_get_atmosphere_model_as_tabulated(hdf5_dbase_root):
+    atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere',
+                                             add_helium_parameters=False,
+                                             clip_monotonic_increasing=False,
+                                             hdf5_dbase_root=hdf5_dbase_root)
+    assert len(atmosphere) == 130
+    assert not np.all(np.diff(atmosphere['temperature']) > 0)
+    assert not any(name.startswith('He') for name in atmosphere.colnames)
+
+
 def test_get_isoelectronic_sequence(hdf5_dbase_root):
     iso_seq = fiasco.get_isoelectronic_sequence('iron',
                                                 hdf5_dbase_root=hdf5_dbase_root)

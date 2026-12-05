@@ -39,6 +39,11 @@ def fe10(hdf5_dbase_root):
 
 
 @pytest.fixture
+def c2(hdf5_dbase_root):
+    return fiasco.Ion('C II', temperature, hdf5_dbase_root=hdf5_dbase_root)
+
+
+@pytest.fixture
 def c4(hdf5_dbase_root):
     return fiasco.Ion('C IV', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
@@ -52,6 +57,7 @@ def c5(hdf5_dbase_root):
 def c6(hdf5_dbase_root):
     return fiasco.Ion('C VI', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
+
 @pytest.fixture
 def n4(hdf5_dbase_root):
     # NOTE: This ion was added because there are more levels listed in elvlc than in wgfa.
@@ -60,10 +66,20 @@ def n4(hdf5_dbase_root):
 
 
 @pytest.fixture
+def fe17(hdf5_dbase_root):
+    # NOTE: This ion was added because it seems to be the only ion with both reclvl and cilvl files
+    # for all currently supported versions of the database (v8--v11)
+    return fiasco.Ion('Fe XVII', temperature, hdf5_dbase_root=hdf5_dbase_root)
+
+
+@pytest.fixture
 def fe20(hdf5_dbase_root):
-    # NOTE: This ion was added because it has reclvl and cilvl files which
-    # we need to test the level-resolved rate correction factor
     return fiasco.Ion('Fe XX', temperature, hdf5_dbase_root=hdf5_dbase_root)
+
+
+@pytest.fixture
+def atmosphere(hdf5_dbase_root):
+    return fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
 
 
 def test_new_instance(ion):
@@ -337,13 +353,13 @@ def test_coupling_unequal_dimensions_exception(ion):
 
 
 @pytest.fixture
-def pops_with_correction(fe20):
-    return fe20.level_populations(1e9*u.cm**(-3)).squeeze()
+def pops_with_correction(fe17):
+    return fe17.level_populations(1e9*u.cm**(-3)).squeeze()
 
 
 @pytest.fixture
-def pops_no_correction(fe20):
-    return fe20.level_populations(1e9*u.cm**(-3),
+def pops_no_correction(fe17):
+    return fe17.level_populations(1e9*u.cm**(-3),
                                   include_level_resolved_rate_correction=False).squeeze()
 
 
@@ -353,22 +369,28 @@ def test_level_populations_normalized(pops_no_correction, pops_with_correction):
     assert u.allclose(pops_no_correction.sum(axis=1), 1, atol=None, rtol=1e-15)
 
 
-@pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
-def test_level_populations_correction(fe20, pops_no_correction, pops_with_correction):
+@pytest.mark.requires_dbase_version('>= 8')
+def test_level_populations_correction(fe17, pops_no_correction, pops_with_correction):
     # Test level-resolved correction applied to correct levels
-    i_corrected = np.unique(np.concatenate([fe20._cilvl['upper_level'], fe20._reclvl['upper_level']]))
+    i_corrected = np.unique(np.concatenate([fe17._cilvl['upper_level'], fe17._reclvl['upper_level']]))
     i_corrected -= 1
     # This tests that, for at least some portion of the temperature axis, the populations are
     # significantly different for each corrected level
-    pops_equal = u.isclose(pops_with_correction[:, i_corrected], pops_no_correction[:, i_corrected],
-                           atol=0.0, rtol=1e-5)
+    pops_equal = u.isclose(pops_with_correction[:, i_corrected],
+                           pops_no_correction[:, i_corrected],
+                           atol=None,
+                           rtol=1e-5)
     assert ~np.all(np.all(pops_equal, axis=0))
-    # All other levels should be unchanged (with some tolerance for renormalization)
+    # All other levels should be unchanged relative to each other. They are only rescaled when the
+    # corrected populations are renormalized, by a factor that is far from 1 where the ion is not formed.
     is_uncorrected = np.ones(pops_no_correction.shape[-1], dtype=bool)
     is_uncorrected[i_corrected] = False
-    i_uncorrected = np.where(is_uncorrected)
-    assert u.allclose(pops_with_correction[:, i_uncorrected], pops_no_correction[:, i_uncorrected],
-                      atol=0.0, rtol=1e-5)
+    i_uncorrected = np.where(is_uncorrected)[0]
+    scale = pops_with_correction[:, i_uncorrected[:1]] / pops_no_correction[:, i_uncorrected[:1]]
+    assert u.allclose(pops_with_correction[:, i_uncorrected],
+                      scale * pops_no_correction[:, i_uncorrected],
+                      atol=0.0,
+                      rtol=1e-10)
 
 
 @pytest.mark.requires_dbase_version('>= 8')
@@ -377,7 +399,13 @@ def test_level_resolved_ionization_rate_extrapolation(fe20):
     # the data as a power law through the first two points and is zero above it.
     temperature_data = fe20._cilvl['temperature'][0]
     rate_data = fe20._cilvl['ionization_rate'][0]
-    _, rate = fe20._level_resolved_ionization_rate
+    rate = fe20._level_resolved_rates_interpolation(
+        fe20._cilvl['temperature'],
+        fe20._cilvl['ionization_rate'],
+        log_space=True,
+        fill_below='extrapolate',
+        fill_above=0.0,
+    )
     index = np.log(rate_data[1]/rate_data[0]) / np.log(temperature_data[1]/temperature_data[0])
     is_below = fe20.temperature < temperature_data[0]
     assert u.allclose(rate[is_below, 0],
@@ -391,7 +419,13 @@ def test_level_resolved_recombination_rate_extrapolation(c6):
     # of the data as a power law through the last two points.
     temperature_data = c6._reclvl['temperature'][0]
     rate_data = c6._reclvl['recombination_rate'][0]
-    _, rate = c6._level_resolved_recombination_rate
+    rate = c6._level_resolved_rates_interpolation(
+        c6._reclvl['temperature'],
+        c6._reclvl['recombination_rate'],
+        log_space=True,
+        fill_below=0.0,
+        fill_above='extrapolate',
+    )
     index = np.log(rate_data[-1]/rate_data[-2]) / np.log(temperature_data[-1]/temperature_data[-2])
     is_above = c6.temperature > temperature_data[-1]
     assert u.allclose(rate[is_above, 0],
@@ -460,9 +494,27 @@ def test_intensity(ion, em):
     ('radiative_recombination_rate', 1.6221634159408823e-12*u.cm**3 / u.s),
 ])
 def test_rates(ion, rate_name, answer):
-    rate = getattr(ion, rate_name)
+    rate = getattr(ion, rate_name)()
     assert rate.shape == ion.temperature.shape
     assert u.allclose(rate[0], answer, rtol=1e-6)
+
+
+@pytest.mark.parametrize(('density', 'answer'), [
+    # NOTE: The expected values have not been tested for correctness though
+    # both the recombination rates and the suppression factor calculation
+    # are already tested against the IDL result.
+    (None, 1.60593802e-11 * u.cm**3 / u.s),
+    (1e9*u.cm**(-3), 3.6077091e-12* u.cm**3 / u.s),
+    (1e15*u.K*u.cm**(-3)/temperature, 2.4619068e-12 * u.cm**3 / u.s),
+])
+def test_suppressed_dielectronic_recombination_rate(ion, density, answer):
+    dr_rate = ion.dielectronic_recombination_rate(density=density)
+    assert u.allclose(dr_rate[0], answer)
+
+
+def test_radiative_recombination_rate_single_temperature(hdf5_dbase_root):
+    ion = fiasco.Ion('Fe 5', [1e6]*u.K, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion.radiative_recombination_rate().shape == ion.temperature.shape
 
 
 def test_total_recombination_rate_priority(ion):
@@ -470,7 +522,7 @@ def test_total_recombination_rate_priority(ion):
     # files is available that it is prioritized over the sum of the DR and RR rates.
     # This is the case for this ion because Fe V has total recombination rate data
     # available.
-    recomb_rate = ion.recombination_rate
+    recomb_rate = ion.recombination_rate()
     tot_recomb_rate = ion._total_recombination_rate
     assert np.all(recomb_rate == tot_recomb_rate)
 
@@ -756,3 +808,111 @@ def test_dielectronic_recombination_suppression_density_shapes(density, coupling
     o_6 = fiasco.Ion('O VI', np.logspace(5,7,50)*u.K, hdf5_dbase_root=hdf5_dbase_root)
     suppression = o_6._dielectronic_recombination_suppression(density, couple_density_to_temperature=coupling)
     assert suppression.shape == shape + o_6.temperature.shape
+
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize(('ion_name', 'n_levels'), [
+    # Without recombination rates for each level, the levels below the first one with a strong decay
+    ('C I', 6),
+    # Otherwise the levels that have recombination rates
+    ('C II', 5),
+    ('C III', 4),
+    ('C IV', 3),
+    ('C V', 1),
+])
+def test_n_levels_metastable(ion_name, n_levels, hdf5_dbase_root):
+    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion._n_levels_metastable == n_levels
+
+
+@pytest.mark.parametrize('ion_temperature', [
+    [5e3, 8e3] * u.K,  # below the tabulated ionization fractions
+    [1e6] * u.K,  # far above where He I forms
+])
+def test_n_levels_metastable_any_temperature(ion_temperature, hdf5_dbase_root):
+    # The levels are found at the temperature of the largest tabulated ionization fraction
+    ion = fiasco.Ion('He I', ion_temperature, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion._n_levels_metastable == 1
+
+
+def test_bc_ionization_rate(c4):
+    rate = c4._bc_ionization_rate()
+    assert rate.shape == temperature.shape
+    assert u.allclose(rate, c4._bc_ionization_rate(ip=c4.ionization_potential))
+    assert u.allclose(rate[[0, 50, 99]], [8.452572e-13, 2.585993e-09, 1.811368e-09]*u.cm**3/u.s)
+    # A level that is closer to the continuum is ionized faster, and most of all at low temperatures
+    rate_excited = c4._bc_ionization_rate(ip=c4.ionization_potential - c4.levels.energy[1])
+    assert np.all(rate_excited > rate)
+    assert np.all(np.diff(rate_excited/rate) < 0)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize(('rate_name', 'n_transitions'), [
+    ('charge_transfer_ionization_rate', 5),
+    ('charge_transfer_recombination_rate', 7),
+])
+def test_charge_transfer_rate(c2, atmosphere, rate_name, n_transitions):
+    rate = getattr(c2, rate_name)(atmosphere)
+    assert rate.shape == temperature.shape + (n_transitions,)
+    # There is no charge transfer at the temperatures that the model atmosphere does not reach
+    in_atmosphere = temperature <= atmosphere['temperature'].max()
+    assert np.all(rate[in_atmosphere] > 0)
+    assert np.all(rate[~in_atmosphere] == 0)
+    # Nor is there any with an ion that the atmosphere does not have
+    for name in ['H I', 'H II', 'He I', 'He II', 'He III']:
+        atmosphere[f'{name} fraction'] = 0
+    assert np.all(getattr(c2, rate_name)(atmosphere) == 0)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate'])
+def test_advanced_model_rate(c2, atmosphere, rate_name):
+    rate = getattr(c2, rate_name)
+    density = 1e15*u.K*u.cm**(-3)/temperature
+    rate_density = rate(density=density)
+    assert rate_density.shape == temperature.shape
+    assert not u.allclose(rate_density, rate())
+    # A scalar is the same density at every temperature
+    assert u.allclose(rate(density=density[0])[0], rate_density[0])
+    # Charge transfer adds to the rate at the temperatures that the model atmosphere reaches
+    rate_atmosphere = rate(density=density, atmosphere=atmosphere)
+    in_atmosphere = temperature <= atmosphere['temperature'].max()
+    assert np.all(rate_atmosphere[in_atmosphere] > rate_density[in_atmosphere])
+    assert u.allclose(rate_atmosphere[~in_atmosphere], rate_density[~in_atmosphere])
+    with pytest.raises(ValueError, match='A density is needed'):
+        rate(atmosphere=atmosphere)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_advanced_model_rate_low_density(c2):
+    # At a low density every ion is in the ground level, which leaves the rate out of that level
+    density = 1e-3*u.cm**(-3)
+    assert u.allclose(c2.ionization_rate(density=density), c2._metastable_ionization_rate()[:, 0])
+    assert u.allclose(c2.recombination_rate(density=density), c2._metastable_recombination_rate(density)[:, 0])
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_advanced_model_collision_strengths(c2):
+    # Only the collision strengths between the levels of the advanced model are scaled
+    upper_level = c2._advanced_model_ion._scups['upper_level']
+    assert upper_level.max() <= c2._advanced_model_levels
+    assert upper_level.size < c2._scups['upper_level'].size
+
+
+def test_rate_density_without_advanced_model(c6):
+    # Without an advanced model, the density only suppresses the dielectronic recombination
+    density = 1e12*u.cm**(-3)
+    assert u.allclose(c6.ionization_rate(density=density), c6.ionization_rate())
+    assert np.all(c6.recombination_rate(density=density) <= c6.recombination_rate())
+    assert np.any(c6.recombination_rate(density=density) < c6.recombination_rate())
+
+
+@pytest.mark.parametrize('ion', ['c2', 'c6'])
+@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate'])
+def test_rate_density_errors(ion, rate_name, request):
+    rate = getattr(request.getfixturevalue(ion), rate_name)
+    with pytest.raises(ValueError, match='Temperature and density must be of equal length'):
+        rate(density=[1e8, 1e9]*u.cm**(-3))
+    with pytest.raises(ValueError, match='The density must be greater than zero'):
+        rate(density=0*u.cm**(-3))
