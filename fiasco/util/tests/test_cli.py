@@ -161,6 +161,16 @@ def test_plot_ionization_equilibrium(plot_helium, options, stages, temperature_l
     assert np.allclose(ax.get_xlim(), temperature_limits)
 
 
+def test_plot_ionization_equilibrium_outside_table(plot_helium):
+    # The fractions are tabulated from 10^4 K, and each ion is labeled where the rest is largest
+    ax = plot_helium('--temperature', '3', '6', '31')
+    assert [text.get_text() for text in ax.texts] == ['I', 'II', 'III']
+    for text, line in zip(ax.texts, ax.lines):
+        temperature, ionization_fraction = text.get_position()
+        assert temperature >= 1e4
+        assert ionization_fraction == np.nanmax(line.get_ydata())
+
+
 def test_plot_ionization_equilibrium_rates(plot_helium, hdf5_dbase_root):
     helium = fiasco.Element('He', np.logspace(4, 9, 100)*u.K, hdf5_dbase_root=hdf5_dbase_root)
     tabulated = plot_helium('--ion', 'He II').lines[0].get_ydata()

@@ -163,8 +163,11 @@ def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names
             ionization_fraction = el.equilibrium_ionization[:, ion.charge_state]
         else:
             ionization_fraction = ion.ionization_fraction
-        imax = np.argmax(ionization_fraction)
         ax.plot(el.temperature, ionization_fraction)
+        # NOTE: The tabulated fractions are NaN outside of the temperatures of the table
+        if np.all(np.isnan(ionization_fraction)):
+            continue
+        imax = np.nanargmax(ionization_fraction)
         ax.text(el.temperature[imax].to_value('K'),
                 ionization_fraction[imax].to_value(),
                 ion.ionization_stage_roman,
