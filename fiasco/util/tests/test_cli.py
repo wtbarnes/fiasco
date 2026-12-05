@@ -43,6 +43,16 @@ def test_build_database_from_existing_tree(tmp_path, ascii_tree, check_database_
     assert check_database_arguments['ascii_dbase_root'] == ascii_tree
 
 
+def test_build_database_from_tree_of_earlier_build(tmp_path, check_database_arguments):
+    # Without --ascii-dbase, a tree next to the HDF5 database is used, so say which version it is
+    (tmp_path / 'dbase').mkdir()
+    (tmp_path / 'dbase' / 'VERSION').write_text('8.0.7\n')
+    result = CliRunner().invoke(cli.build_and_download_database, [str(tmp_path / 'chianti.h5')])
+    assert result.exit_code == 0, result.output
+    assert f"CHIANTI 8.0.7 database at {tmp_path / 'dbase'}" in result.output.replace('\n', '')
+    assert check_database_arguments['ascii_dbase_root'] == tmp_path / 'dbase'
+
+
 @pytest.mark.parametrize('download_option', [
     ['--version', '9.0.1'],
     ['--url', 'http://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'],
