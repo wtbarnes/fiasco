@@ -88,7 +88,7 @@ for i, name in enumerate(ionization_files):
                      idl_result['temperature'],
                      ionization_fraction=idl_result['ionization_fraction'])
     element = fiasco.Element(ion.atomic_symbol, ion.temperature)
-    ionization_fraction = element.equilibrium_ionization
+    ionization_fraction = element.equilibrium_ionization()
     print(f"CHIANTI database {idl_result['database_version']}")
     print(f"CHIANTI IDL {idl_result['chianti_idl_version']}")
     print(f'IDL code to produce ionization_fraction result for {ion.ion_name_roman}:')

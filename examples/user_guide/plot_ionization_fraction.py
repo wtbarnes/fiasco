@@ -25,12 +25,12 @@ el = Element('Fe', temperature)
 # The ionization fractions in equilibrium can be determined by calculating the
 # ionization and recombination rates as a function of temperature for every
 # ion of the element and then solving the associated system of equations.
-# This can be done by creating a `~fiasco.Element` object and then accessing
-# the `~fiasco.Element.equilibrium_ionization` property.
+# This can be done by creating a `~fiasco.Element` object and then calling
+# the `~fiasco.Element.equilibrium_ionization` method.
 # We can use this to plot the population fraction of each ion as a
 # function of temperature.
 for ion in el:
-    ionization_fraction = el.equilibrium_ionization[:, ion.charge_state]
+    ionization_fraction = el.equilibrium_ionization()[:, ion.charge_state]
     imax = np.argmax(ionization_fraction)
     plt.plot(el.temperature, ionization_fraction)
     plt.text(el.temperature[imax], ionization_fraction[imax], ion.ionization_stage_roman,
@@ -57,7 +57,7 @@ plt.show()
 # Note that the two may not be equal due to differences in the rates when
 # the tabulated results were calculated or due to artifacts from the
 # interpolation.
-plt.plot(el.temperature, el.equilibrium_ionization[:, el[11].charge_state], label='calculated')
+plt.plot(el.temperature, el.equilibrium_ionization()[:, el[11].charge_state], label='calculated')
 plt.plot(el.temperature, el[11].ionization_fraction, label='interpolated')
 plt.xlim(5e5, 5e6)
 plt.xscale('log')
