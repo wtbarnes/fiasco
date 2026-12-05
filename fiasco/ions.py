@@ -1448,6 +1448,10 @@ Using Datasets:
         Additionally, note that the constant has been rewritten in terms of :math:`h`
         rather than :math:`I_H` and :math:`a_0`.
         """
+        # NOTE: As in the IDL routine ioniz_rate, the easplups file is only used if the diparams
+        # file has scaling factors for it, one for each transition. That of Cl III has none.
+        if self._diparams['ea'].ndim == 1:
+            return u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         c = const.h**2/(2. * np.pi * const.m_e)**(1.5)
         kBTE = np.outer(self.thermal_energy, 1.0/self._easplups['delta_energy'])
         # NOTE: Transpose here to make final dimensions compatible with multiplication with
