@@ -465,6 +465,14 @@ def test_rates(ion, rate_name, answer):
     assert u.allclose(rate[0], answer, rtol=1e-6)
 
 
+def test_excitation_autoionization_rate_without_scaling(hdf5_dbase_root):
+    # Cl III has an easplups file, and its diparams file has no scaling factors for it
+    cl3 = fiasco.Ion('Cl III', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    assert np.all(cl3.excitation_autoionization_rate == 0)
+    assert np.all(cl3.direct_ionization_rate > 0)
+    assert u.allclose(cl3.ionization_rate, cl3.direct_ionization_rate)
+
+
 def test_total_recombination_rate_priority(ion):
     # This tests that in cases where the total recombination data in the trparams
     # files is available that it is prioritized over the sum of the DR and RR rates.
