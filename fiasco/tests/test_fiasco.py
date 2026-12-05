@@ -39,9 +39,9 @@ def test_get_atmosphere_model(hdf5_dbase_root):
     atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
     assert isinstance(atmosphere, astropy.table.QTable)
     # The parameters are interpolated in temperature, so only the rows where it rises are kept
-    assert len(atmosphere) == 111
+    assert len(atmosphere) == 112
     assert np.all(np.diff(atmosphere['temperature']) > 0)
-    assert u.allclose(atmosphere['temperature'][[0, -1]], [4435, 1586000]*u.K)
+    assert u.allclose(atmosphere['temperature'][[0, -1]], [4400, 1586000]*u.K)
     for name in ['electron density', 'H density']:
         assert atmosphere[name].unit.is_equivalent('cm-3')
     assert u.allclose(atmosphere['H I fraction'] + atmosphere['H II fraction'], 1)

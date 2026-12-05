@@ -152,8 +152,10 @@ def get_atmosphere_model(model,
             tab[f'{ion.ion_name_roman} fraction'] = ioneq[..., ion.charge_state]
         tab[f'{helium.atomic_symbol} abundance'] = helium.abundance*np.ones(tab['temperature'].shape)
     if clip_monotonic_increasing:
-        is_increasing = tab['temperature'][1:] > tab['temperature'][:-1]
-        tab = tab[np.append(is_increasing[0], is_increasing)]
+        # NOTE: From the temperature minimum, as in the IDL routine ch_interp_atmos
+        tab = tab[np.argmin(tab['temperature']):]
+        is_increasing = np.diff(np.maximum.accumulate(tab['temperature'])) > 0
+        tab = tab[np.append(True, is_increasing)]
     return tab
 
 
