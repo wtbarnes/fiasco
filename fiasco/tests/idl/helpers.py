@@ -8,12 +8,14 @@ import pathlib
 
 from astropy.utils.data import get_pkg_data_path
 from packaging.version import Version
+from scipy.interpolate import CubicSpline
 
 import fiasco
 
 from fiasco.util import read_chianti_version
 
 __all__ = [
+    'IDLSpline',
     'get_idl_test_output_filepath',
     'read_idl_test_output',
     'version_check',
@@ -21,6 +23,29 @@ __all__ = [
     'run_idl_script',
     'get_chianti_idl_version',
 ]
+
+
+class IDLSpline:
+    """
+    The spline of the IDL function ``interpol``, to use in place of `scipy.interpolate.CubicSpline`.
+
+    The value at a point is that of the natural cubic spline through the four data points
+    around it, and not of one spline through all of the points.
+    """
+
+    def __init__(self, x, y, **kwargs):
+        self.x = x
+        self.y = y
+
+    def __call__(self, x_new):
+        if self.x.size < 4:
+            return CubicSpline(self.x, self.y, bc_type='natural')(x_new)
+        y_new = np.empty(x_new.shape)
+        i_first = np.clip(np.searchsorted(self.x, x_new, side='right') - 2, 0, self.x.size - 4)
+        for i in np.unique(i_first):
+            spline = CubicSpline(self.x[i:i+4], self.y[i:i+4], bc_type='natural')
+            y_new[i_first == i] = spline(x_new[i_first == i])
+        return y_new
 
 
 def get_idl_test_output_filepath(name, version):

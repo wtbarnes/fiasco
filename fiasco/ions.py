@@ -206,7 +206,32 @@ Using Datasets:
         # has enough levels to include these rates.
         if self._has_dataset('auto'):
             n_scups = max(n_scups, self._auto['upper_level'].max())
-        return np.min([n_elvlc, n_wgfa, n_scups])
+        n_levels = np.min([n_elvlc, n_wgfa, n_scups])
+        return n_levels if self._n_levels_max is None else min(n_levels, self._n_levels_max)
+
+    # NOTE: An advanced model only has the lowest levels of an ion. This is set on the copy of the
+    # ion that the level populations of the model are calculated with.
+    _n_levels_max = None
+
+    @cached_property
+    def _scups(self):
+        scups = super()._scups
+        if self._n_levels_max is None:
+            return scups
+        # NOTE: The collision strengths between the higher levels are left out before they are
+        # scaled to the temperatures. O IV has 20706 of them, and 91 between the 14 levels of its
+        # advanced model.
+        rows = np.maximum(scups['lower_level'], scups['upper_level']) <= self._n_levels_max
+        return {name: scups[name][rows] for name in scups.fields}
+
+    @cached_property
+    def _advanced_model_ion(self):
+        # NOTE: As in the IDL routine ch_calc_ioneq, the higher levels are left out. With all 923
+        # levels of C IV, rather than 13, each array of the level populations takes 700 MB at 100
+        # temperatures.
+        ion = self._new_instance()
+        ion._n_levels_max = self._advanced_model_levels
+        return ion
 
     @property
     def _is_level_metastable(self):
@@ -1637,8 +1662,85 @@ Using Datasets:
         # Eq 6
         return const*electrons_eff*((1*u.Ry)/ip)**(3/2)/np.sqrt(kt_ip)*w*exp_int
 
+    def _sum_over_final_levels(self, rate, initial_level):
+        # Sum the rates of each transition, with shape (n_temperature, n_transitions), over the
+        # transitions out of each of the ground and metastable levels.
+        metastable_level = np.arange(1, self._n_levels_metastable + 1)
+        is_initial_level = initial_level == metastable_level[:, np.newaxis]
+        return rate @ is_initial_level.T
+
     @u.quantity_input(density=u.cm**(-3))
-    def ionization_rate(self, density=None) -> u.cm**3 / u.s:
+    def _metastable_level_populations(self, density):
+        # Populations of the ground and metastable levels, with shape (n_temperature, n_metastable).
+        # NOTE: As in the IDL routine ch_adv_model_rates, there is one density for each temperature
+        # and ionization and recombination into the levels are left out.
+        density = density*np.ones(self.temperature.shape)
+        ion = self._advanced_model_ion
+        populations = ion.level_populations(density,
+                                            include_protons=self._has_dataset('psplups'),
+                                            include_level_resolved_rate_correction=False,
+                                            couple_density_to_temperature=True,
+                                            use_two_ion_model=False)
+        return populations[:, 0, :self._n_levels_metastable]
+
+    @u.quantity_input
+    def _metastable_ionization_rate(self, atmosphere=None) -> u.cm**3 / u.s:
+        # Ionization rate out of each of the ground and metastable levels, with shape
+        # (n_temperature, n_metastable). This follows the IDL routine ch_adv_model_rates.
+        n_metastable = self._n_levels_metastable
+        rate = u.Quantity(np.zeros(self.temperature.shape + (n_metastable,)), 'cm3 s-1')
+        if self._has_dataset('dilvl'):
+            rate += self._sum_over_final_levels(self.direct_ionization_rate(level_resolved=True),
+                                                self._dilvl['level_1'])
+            if self._has_dataset('ealvl'):
+                rate += self._sum_over_final_levels(self.excitation_autoionization_rate(level_resolved=True),
+                                                    self._ealvl['level_1'])
+        else:
+            # NOTE: Without level-resolved rates, the rate out of each metastable level is the rate
+            # out of the ground level scaled by the ratio of the Burgess-Chidichimo rates of the two
+            # levels, which differ in their ionization potential.
+            rate[:, 0] = self.ionization_rate()
+            rate_ground = self._bc_ionization_rate()
+            for i in range(1, n_metastable):
+                rate_metastable = self._bc_ionization_rate(ip=self.ionization_potential - self.levels.energy[i])
+                ratio = np.divide(rate_metastable, rate_ground,
+                                  out=np.zeros(self.temperature.shape), where=rate_ground != 0)
+                rate[:, i] = rate[:, 0]*ratio
+        if atmosphere is not None and self._has_dataset('ctilvl'):
+            rate += self._sum_over_final_levels(self.charge_transfer_ionization_rate(atmosphere),
+                                                self._ctilvl['level_1'])
+        return rate
+
+    @u.quantity_input(density=u.cm**(-3))
+    def _metastable_recombination_rate(self, density, atmosphere=None) -> u.cm**3 / u.s:
+        # Recombination rate out of each of the ground and metastable levels, with shape
+        # (n_temperature, n_metastable). This follows the IDL routine ch_adv_model_rates.
+        rate = u.Quantity(np.zeros(self.temperature.shape + (self._n_levels_metastable,)), 'cm3 s-1')
+        if self.charge_state > 0:
+            rate += self.radiative_recombination_rate(level_resolved=True)
+            rate += self.dielectronic_recombination_rate(density=density, level_resolved=True)
+        if atmosphere is not None and self._has_dataset('ctrlvl'):
+            rate += self._sum_over_final_levels(self.charge_transfer_recombination_rate(atmosphere),
+                                                self._ctrlvl['level_1'])
+        return rate
+
+    def _check_rate_density(self, density):
+        density = np.atleast_1d(density)
+        if density.shape != (1,) and density.shape != self.temperature.shape:
+            raise ValueError('Temperature and density must be of equal length.')
+        # NOTE: Without collisions, the populations of the levels that do not decay are not defined
+        if np.any(density <= 0):
+            raise ValueError('The density must be greater than zero.')
+
+    @u.quantity_input(density=u.cm**(-3))
+    def _advanced_model_rate(self, rate, density) -> u.cm**3 / u.s:
+        # Total rate from the rate out of each of the ground and metastable levels
+        if rate.shape[1] == 1:
+            return rate[:, 0]
+        return (self._metastable_level_populations(density)*rate).sum(axis=1)
+
+    @u.quantity_input(density=u.cm**(-3))
+    def ionization_rate(self, density=None, atmosphere=None) -> u.cm**3 / u.s:
         r"""
         Total ionization rate as a function of temperature.
 
@@ -1649,11 +1751,47 @@ Using Datasets:
 
             \alpha_{I} = \alpha_{DI} + \alpha_{EA}
 
+        If a density is given and the ion has an advanced model, the rate depends on the
+        density as well. In that case, it is the sum of the rates out of the ground level and
+        each metastable level :math:`i`, weighted by the population :math:`N_i` of the level,
+
+        .. math::
+
+            \alpha_{I}(T, n_e) = \sum_i N_i(T, n_e)\left(\alpha_{DI,i} + \alpha_{EA,i} + \alpha_{CT,i}\right)
+
+        where the charge transfer rate :math:`\alpha_{CT,i}` is only included for a given
+        model atmosphere. For the ions without level-resolved ionization rates, the rate out of
+        a metastable level is the rate out of the ground level scaled by the ratio of the rates
+        of :cite:t:`burgess_Electron_1983` for the two levels. See :cite:t:`dufresne_chiantiatomic_2024`
+        for which ions have an advanced model and for more details.
+
+        .. note:: Outside of the temperatures at which the level-resolved rates are tabulated, the
+                  rates at the first or the last of them are used, as in the IDL software. Some
+                  are tabulated up to about 3 MK. Above that, the rate at a given density is lower
+                  than the rate without a density, for C V by a factor of 3.7 at 10 MK.
+
+        Parameters
+        ----------
+        density : `~astropy.units.Quantity`, optional
+            Electron density, either a scalar or one for each temperature. If not given, or
+            if the ion does not have an advanced model, the rate does not depend on density.
+        atmosphere : `~astropy.table.QTable`, optional
+            Model atmosphere for the charge transfer with H and He, for example from
+            `~fiasco.get_atmosphere_model`. It needs a density, and is only used for the ions
+            with an advanced model. See `charge_transfer_ionization_rate` for its columns.
+
         See Also
         --------
         direct_ionization_rate
         excitation_autoionization_rate
+        charge_transfer_ionization_rate
         """
+        if density is None and atmosphere is not None:
+            raise ValueError('A density is needed to include the charge transfer with a model atmosphere.')
+        if density is not None:
+            self._check_rate_density(density)
+        if density is not None and self._advanced_model_levels:
+            return self._advanced_model_rate(self._metastable_ionization_rate(atmosphere=atmosphere), density)
         try:
             di_rate = self.direct_ionization_rate()
         except MissingDatasetException:
@@ -1990,7 +2128,7 @@ Using Datasets:
         return u.Quantity(rate_interp, 'cm3 s-1')
 
     @u.quantity_input(density=u.cm**(-3))
-    def recombination_rate(self, density=None) -> u.cm**3 / u.s:
+    def recombination_rate(self, density=None, atmosphere=None) -> u.cm**3 / u.s:
         r"""
         Total recombination rate as a function of temperature.
 
@@ -2019,17 +2157,46 @@ Using Datasets:
             when these data are present, compute the sum of `radiative_recombination_rate` and
             `dielectronic_recombination_rate`, using the input density for the latter.
 
+        If a density is given and the ion has an advanced model, the rate is the sum of the
+        rates out of the ground level and each metastable level :math:`i`, weighted by the
+        population :math:`N_i` of the level,
+
+        .. math::
+
+            \alpha_{R}(T, n_e) = \sum_i N_i(T, n_e)\left(\alpha_{RR,i} + S(T, n_e)\alpha_{DR,i} + \alpha_{CT,i}\right)
+
+        where :math:`S` is the suppression of the dielectronic recombination and the charge
+        transfer rate :math:`\alpha_{CT,i}` is only included for a given model atmosphere. The
+        ``.trparams`` data are not used in this case. See :cite:t:`dufresne_chiantiatomic_2024`
+        for which ions have an advanced model and for more details.
+
         Parameters
         ----------
         density: `~astropy.units.Quantity`, optional
-            Electron density used to suppress the dielectronic recombination rate.
+            Electron density, either a scalar or one for each temperature. For the ions with an
+            advanced model, it sets the populations of the metastable levels as well as the
+            suppression of the dielectronic recombination rate. For the other ions, it is only
+            used to suppress the dielectronic recombination rate.
             See `dielectronic_recombination_rate`.
+        atmosphere : `~astropy.table.QTable`, optional
+            Model atmosphere for the charge transfer with H and He, for example from
+            `~fiasco.get_atmosphere_model`. It needs a density, and is only used for the ions
+            with an advanced model. See `charge_transfer_recombination_rate` for its columns.
 
         See Also
         --------
         radiative_recombination_rate
         dielectronic_recombination_rate
+        charge_transfer_recombination_rate
         """
+        if density is None and atmosphere is not None:
+            raise ValueError('A density is needed to include the charge transfer with a model atmosphere.')
+        if density is not None:
+            self._check_rate_density(density)
+        if density is not None and self._advanced_model_levels:
+            return self._advanced_model_rate(
+                self._metastable_recombination_rate(density, atmosphere=atmosphere), density
+            )
         # NOTE: If the trparams data is available, then it is prioritized over the sum
         # of the dielectronic and radiative recombination rates. This is also how the
         # total recombination rates are computed in IDL. The reasoning here is that the

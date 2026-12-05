@@ -863,3 +863,56 @@ def test_charge_transfer_rate(c2, atmosphere, rate_name, n_transitions):
     for name in ['H I', 'H II', 'He I', 'He II', 'He III']:
         atmosphere[f'{name} fraction'] = 0
     assert np.all(getattr(c2, rate_name)(atmosphere) == 0)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate'])
+def test_advanced_model_rate(c2, atmosphere, rate_name):
+    rate = getattr(c2, rate_name)
+    density = 1e15*u.K*u.cm**(-3)/temperature
+    rate_density = rate(density=density)
+    assert rate_density.shape == temperature.shape
+    assert not u.allclose(rate_density, rate())
+    # A scalar is the same density at every temperature
+    assert u.allclose(rate(density=density[0])[0], rate_density[0])
+    # Charge transfer adds to the rate at the temperatures that the model atmosphere reaches
+    rate_atmosphere = rate(density=density, atmosphere=atmosphere)
+    in_atmosphere = temperature <= atmosphere['temperature'].max()
+    assert np.all(rate_atmosphere[in_atmosphere] > rate_density[in_atmosphere])
+    assert u.allclose(rate_atmosphere[~in_atmosphere], rate_density[~in_atmosphere])
+    with pytest.raises(ValueError, match='A density is needed'):
+        rate(atmosphere=atmosphere)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_advanced_model_rate_low_density(c2):
+    # At a low density every ion is in the ground level, which leaves the rate out of that level
+    density = 1e-3*u.cm**(-3)
+    assert u.allclose(c2.ionization_rate(density=density), c2._metastable_ionization_rate()[:, 0])
+    assert u.allclose(c2.recombination_rate(density=density), c2._metastable_recombination_rate(density)[:, 0])
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_advanced_model_collision_strengths(c2):
+    # Only the collision strengths between the levels of the advanced model are scaled
+    upper_level = c2._advanced_model_ion._scups['upper_level']
+    assert upper_level.max() <= c2._advanced_model_levels
+    assert upper_level.size < c2._scups['upper_level'].size
+
+
+def test_rate_density_without_advanced_model(c6):
+    # Without an advanced model, the density only suppresses the dielectronic recombination
+    density = 1e12*u.cm**(-3)
+    assert u.allclose(c6.ionization_rate(density=density), c6.ionization_rate())
+    assert np.all(c6.recombination_rate(density=density) <= c6.recombination_rate())
+    assert np.any(c6.recombination_rate(density=density) < c6.recombination_rate())
+
+
+@pytest.mark.parametrize('ion', ['c2', 'c6'])
+@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate'])
+def test_rate_density_errors(ion, rate_name, request):
+    rate = getattr(request.getfixturevalue(ion), rate_name)
+    with pytest.raises(ValueError, match='Temperature and density must be of equal length'):
+        rate(density=[1e8, 1e9]*u.cm**(-3))
+    with pytest.raises(ValueError, match='The density must be greater than zero'):
+        rate(density=0*u.cm**(-3))
