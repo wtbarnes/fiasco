@@ -197,6 +197,20 @@ def test_plot_ionization_equilibrium_ion_of_other_element(tmp_path, hdf5_dbase_r
     assert not filename.exists()
 
 
+@pytest.mark.parametrize('temperature', [
+    ['1e4', '1e9', '100'],  # in K, and not the logarithm
+    ['4', '9', '0'],
+])
+def test_plot_ionization_equilibrium_temperature_error(tmp_path, hdf5_dbase_root, temperature):
+    filename = tmp_path / 'helium.png'
+    result = CliRunner().invoke(cli.plot_ionization_equilibrium,
+                                ['He', '--database', str(hdf5_dbase_root), '--filename', str(filename),
+                                 '--temperature', *temperature])
+    assert result.exit_code != 0
+    assert "Invalid value for '--temperature'" in result.output
+    assert not filename.exists()
+
+
 def test_plot_ionization_equilibrium_missing_database(tmp_path):
     # NOTE: Without the check, fiasco asks whether to build a database at this path
     result = CliRunner().invoke(cli.plot_ionization_equilibrium, ['He', '--database', str(tmp_path / 'chianti.h5')])

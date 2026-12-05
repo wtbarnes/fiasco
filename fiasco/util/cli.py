@@ -127,7 +127,9 @@ def build_and_download_database(output, ascii_dbase, url, version):
 )
 @click.option(
     '--temperature',
-    type=(float, float, int),
+    # NOTE: The limits are there to refuse a temperature in K, which would overflow
+    type=(click.FloatRange(0, 12), click.FloatRange(0, 12), click.IntRange(min=1)),
+    metavar='MIN MAX NUMBER',
     default=(4,9,100),
     show_default=True,
     help=('Minimum and maximum of the base 10 logarithm of the temperature in K, '
