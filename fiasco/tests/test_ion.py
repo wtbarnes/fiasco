@@ -693,6 +693,54 @@ def test_proton_electron_ratio_setter(ion, value):
     assert u.allclose(new_ion.proton_electron_ratio, value)
 
 
+def test_proton_electron_ratio_calculated_on_first_use(hdf5_dbase_root, monkeypatch):
+    calls = []
+    calculate_ratio = fiasco.ions.proton_electron_ratio
+
+    def count_calls(*args, **kwargs):
+        calls.append(args)
+        return calculate_ratio(*args, **kwargs)
+
+    monkeypatch.setattr(fiasco.ions, 'proton_electron_ratio', count_calls)
+    ion = fiasco.Ion('Fe 5', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    # Neither building an ion nor building another one from it needs the ratio
+    ion.next_ion()
+    ion._new_instance(temperature=temperature[:1])
+    assert len(calls) == 0
+    ratio = ion.proton_electron_ratio
+    assert len(calls) == 1
+    assert u.allclose(ratio, fiasco.proton_electron_ratio(temperature, hdf5_dbase_root=hdf5_dbase_root), rtol=0)
+    # Once calculated, it is kept and passed on to the ions built from this one
+    assert u.allclose(ion.proton_electron_ratio, ratio, rtol=0)
+    assert u.allclose(ion.next_ion().proton_electron_ratio, ratio, rtol=0)
+    assert len(calls) == 1
+
+
+def test_proton_electron_ratio_of_datasets_at_build(hdf5_dbase_root):
+    # The ratio is that of the datasets the ion is built with, whenever it is calculated
+    ion = fiasco.Ion('Fe 5', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    ion.abundance = 1e-3
+    ion.ionization_fraction = 0.1 * np.ones(temperature.shape)
+    assert u.allclose(ion.proton_electron_ratio,
+                      fiasco.proton_electron_ratio(temperature, hdf5_dbase_root=hdf5_dbase_root),
+                      rtol=0)
+
+
+def test_level_populations_missing_abundance(hdf5_dbase_root):
+    # An error in calculating the ratio is not taken for an ion without proton data
+    ion = fiasco.Ion('C 6', temperature[:1], abundance='not_an_abundance', hdf5_dbase_root=hdf5_dbase_root)
+    with pytest.raises(MissingDatasetException, match='not_an_abundance'):
+        ion.level_populations(1e9 * u.cm**-3)
+
+
+def test_level_populations_without_proton_data(hdf5_dbase_root, monkeypatch):
+    # An ion without proton data does not need the ratio
+    monkeypatch.setattr(fiasco.ions, 'proton_electron_ratio', None)
+    ion = fiasco.Ion('Fe 16', temperature[:1], hdf5_dbase_root=hdf5_dbase_root)
+    assert not ion._has_dataset('psplups')
+    assert ion.level_populations(1e9 * u.cm**-3).shape == (1, 1, ion.n_levels)
+
+
 @pytest.mark.requires_dbase_version('>= 8')
 def test_emissivity_uses_proton_electron_ratio(ion):
     # Setting the ratio to 0 should zero the emissivity, which is only the case
