@@ -281,8 +281,59 @@ def test_advanced_model_rates_from_idl(
     )
 
 
-def test_density_dependent_ionization_fraction_from_idl():
-    # Compare density-dependent ionization fractions for a all ions of a few different elements
-    # included in the advanced model list.
-    # This tests the output of ch_calc_ioneq.pro
-    ...
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize('atmosphere_model', [None, 'avrett_atmosphere'])
+def test_density_dependent_ionization_fraction_from_idl(
+    atmosphere_model, idl_env, idl_interpolation, dbase_version, chianti_idl_version, hdf5_dbase_root
+):
+    # NOTE: ch_calc_ioneq needs anytim, where_arr and rem_dup, which are not among the SolarSoft routines
+    # in ssw_gen_functions. New IDL results for this test need the SolarSoft "gen" tree on the IDL path.
+    script = """
+    !abund_file = FILEPATH('{{ abundance }}.abund', ROOT_DIR=!xuvtop, SUBDIR=['abundance', 'archive'])
+    !ioneq_file = FILEPATH('chianti.ioneq', ROOT_DIR=!xuvtop, SUBDIR='ioneq')
+    temperature = {{ temperature | to_unit('K') | force_double_precision }}
+    density = {{ density | to_unit('cm-3') | force_double_precision }}
+    ; The ion fractions are always written to a file
+    outname = FILEPATH('fiasco_{{ atomic_symbol }}.ioneq', /TMP)
+    FILE_DELETE, outname, /ALLOW_NONEXISTENT
+    {% if atmosphere_model %}
+    atmosphere_file = FILEPATH('{{ atmosphere_model }}.dat', $
+                               ROOT_DIR=!xuvtop, $
+                               SUBDIR=['ancillary_data', 'advanced_models', 'model_atmospheres'])
+    ioneq = ch_calc_ioneq(temperature, density=density, elements=['{{ atomic_symbol }}'], /dr_suppression, $
+                          /ct, atmosphere_file=atmosphere_file, outname=outname)
+    {% else %}
+    ioneq = ch_calc_ioneq(temperature, density=density, elements=['{{ atomic_symbol }}'], /dr_suppression, $
+                          outname=outname)
+    {% endif %}
+    ioneq = REFORM(ioneq[*, {{ atomic_number }}-1, 0:{{ atomic_number }}])
+    """
+    temperature = 10**np.arange(4, 6, 0.1) * u.K
+    density = 1e15*u.K*u.cm**(-3)/temperature
+    abundance = 'sun_coronal_1992_feldman_ext'
+    carbon = fiasco.Element('C', temperature, abundance=abundance, hdf5_dbase_root=hdf5_dbase_root)
+    atmosphere = None
+    if atmosphere_model is not None:
+        atmosphere = fiasco.get_atmosphere_model(atmosphere_model, abundance=abundance, hdf5_dbase_root=hdf5_dbase_root)
+    input_args = {
+        'temperature': temperature,
+        'density': density,
+        'atomic_symbol': carbon.atomic_symbol.lower(),
+        'atomic_number': carbon.atomic_number,
+        'abundance': abundance,
+        'atmosphere_model': atmosphere_model,
+    }
+    atm_name = 'no_atm' if atmosphere_model is None else atmosphere_model
+    idl_result = run_idl_script(
+        idl_env,
+        script,
+        input_args,
+        ['ioneq'],
+        f'advanced_model_ioneq_{atm_name}_{carbon.atomic_number}',
+        dbase_version,
+        chianti_idl_version,
+    )
+    # NOTE: The largest difference is 8e-5, and 0.021 without the interpolation of the IDL software.
+    assert u.allclose(
+        carbon.equilibrium_ionization(density=density, atmosphere=atmosphere), idl_result['ioneq'].T, rtol=0, atol=5e-4
+    )

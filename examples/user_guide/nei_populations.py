@@ -73,7 +73,7 @@ plt.show()
 # temperature model, assuming ionization equilibrium.
 temperature_array = np.logspace(4, 8, 1000) * u.K
 iron = Element('iron', temperature_array)
-func_interp = interp1d(iron.temperature.to_value('K'), iron.equilibrium_ionization.value,
+func_interp = interp1d(iron.temperature.to_value('K'), iron.equilibrium_ionization().value,
                        axis=0, kind='cubic', fill_value='extrapolate')
 iron_ieq = u.Quantity(func_interp(Te.to_value('K')))
 
@@ -108,9 +108,10 @@ iron_nei[0, :] = iron_ieq[0,:]
 
 ###############################################################
 # Then, interpolate the rate matrix to our modeled temperatures
-func_interp = interp1d(iron.temperature.to_value('K'), iron._rate_matrix.value,
+rate_matrix = iron._rate_matrix()
+func_interp = interp1d(iron.temperature.to_value('K'), rate_matrix.value,
                        axis=0, kind='cubic', fill_value='extrapolate')
-fe_rate_matrix = func_interp(Te.to_value('K')) * iron._rate_matrix.unit
+fe_rate_matrix = func_interp(Te.to_value('K')) * rate_matrix.unit
 
 ###############################################################
 # Finally, we can iteratively compute the non-equilibrium ion
@@ -157,7 +158,7 @@ plt.show()
 # temperature that one would infer if they observed the
 # non-equilibrium populations and assumed the populations
 # were in equilibrium.
-Te_eff =  iron.temperature[[(np.fabs(iron.equilibrium_ionization - iron_nei[i, :])).sum(axis=1).argmin()
+Te_eff =  iron.temperature[[(np.fabs(iron.equilibrium_ionization() - iron_nei[i, :])).sum(axis=1).argmin()
                           for i in range(iron_nei.shape[0])]]
 plt.plot(t, Te.to('MK'), label=r'$T$')
 plt.plot(t, Te_eff.to('MK'), label=r'$T_{\mathrm{eff}}$')

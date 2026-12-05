@@ -147,7 +147,7 @@ def get_atmosphere_model(model,
         # NOTE: Calculating the ionization fractions in equilibrium at the model atmosphere temperatures
         # is faster and more simple than re-interpolating the tabulated ionization fractions.
         helium = fiasco.Element('He', tab['temperature'], hdf5_dbase_root=hdf5_dbase_root, **ion_kwargs)
-        ioneq = helium.equilibrium_ionization  # FIXME: This will need to be a function soon!
+        ioneq = helium.equilibrium_ionization()
         for ion in helium:
             tab[f'{ion.ion_name_roman} fraction'] = ioneq[..., ion.charge_state]
         tab[f'{helium.atomic_symbol} abundance'] = helium.abundance*np.ones(tab['temperature'].shape)

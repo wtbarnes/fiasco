@@ -79,24 +79,26 @@ class Element(fiasco.IonCollection):
         for _ion in self:
             _ion.abundance = abundance
 
-    @cached_property
-    def _rate_matrix(self):
-        rate_matrix = np.zeros(self.temperature.shape+(self.atomic_number+1, self.atomic_number+1))
-        rate_unit = self[0].ionization_rate().unit
-        rate_matrix = rate_matrix * rate_unit
-        for i in range(1, self.atomic_number):
-            rate_matrix[:, i, i] = -(self[i].ionization_rate() + self[i].recombination_rate())
-            rate_matrix[:, i, i-1] = self[i-1].ionization_rate()
-            rate_matrix[:, i, i+1] = self[i+1].recombination_rate()
-        rate_matrix[:, 0, 0] = -(self[0].ionization_rate() + self[0].recombination_rate())
-        rate_matrix[:, 0, 1] = self[1].recombination_rate()
-        rate_matrix[:, -1, -1] = -(self[-1].ionization_rate() + self[-1].recombination_rate())
-        rate_matrix[:, -1, -2] = self[-2].ionization_rate()
-
+    def _rate_matrix(self, density=None, atmosphere=None):
+        # NOTE: Each rate is in two elements of the matrix and with a density some take seconds,
+        # so calculate each of them once.
+        ionization_rate = u.Quantity([ion.ionization_rate(density=density, atmosphere=atmosphere) for ion in self])
+        recombination_rate = u.Quantity([ion.recombination_rate(density=density, atmosphere=atmosphere) for ion in self])
+        rate_matrix = u.Quantity(np.zeros(self.temperature.shape+(self.atomic_number+1, self.atomic_number+1)),
+                                 ionization_rate.unit)
+        i = np.arange(self.atomic_number+1)
+        rate_matrix[:, i, i] = -(ionization_rate + recombination_rate).T
+        rate_matrix[:, i[1:], i[:-1]] = ionization_rate[:-1].T
+        rate_matrix[:, i[:-1], i[1:]] = recombination_rate[1:].T
         return rate_matrix
 
     @cached_property
-    def equilibrium_ionization(self):
+    def _equilibrium_ionization_low_density(self):
+        # NOTE: Kept as it does not change, and it is often used once for each ion of the element.
+        return self._equilibrium_ionization()
+
+    @u.quantity_input(density=u.cm**(-3))
+    def equilibrium_ionization(self, density=None, atmosphere=None):
         """
         The ionization fraction, in equilibrium, for all ions of the element.
 
@@ -111,13 +113,39 @@ class Element(fiasco.IonCollection):
                   function of temperature on the fly using the ionization and
                   recombination rates associated with each ion in the element.
 
+        Without a density, the rates are those of the low-density limit and the result
+        is only calculated once. With a density, the rates of the ions with an advanced
+        model depend on the density, through the populations of their metastable levels,
+        and the dielectronic recombination is suppressed. This is calculated each time,
+        and takes much longer as it needs the level populations of the ions.
+
+        .. note:: A density always suppresses the dielectronic recombination, except for the
+                  ions without an advanced model that have total recombination data, see
+                  `~fiasco.Ion.recombination_rate`. In the IDL routine ``ch_calc_ioneq`` this
+                  is the keyword ``dr_suppression``, which is not set by default because of
+                  its effect on the Fe ions. At a density of :math:`10^{10}` cm :sup:`-3` it
+                  raises the fraction of Fe VIII at :math:`10^{5.5}` K from 0.33 to 0.63.
+
+        Parameters
+        ----------
+        density : `~astropy.units.Quantity`, optional
+            Electron density, either a scalar or one for each temperature.
+        atmosphere : `~astropy.table.QTable`, optional
+            Model atmosphere for the charge transfer with H and He, for example from
+            `~fiasco.get_atmosphere_model`. It needs a density.
+
         See Also
         --------
         fiasco.Ion.ionization_rate
         fiasco.Ion.recombination_rate
         """
+        if density is None and atmosphere is None:
+            return self._equilibrium_ionization_low_density
+        return self._equilibrium_ionization(density=density, atmosphere=atmosphere)
+
+    def _equilibrium_ionization(self, density=None, atmosphere=None):
         # Solve system of equations using singular value decomposition
-        _, _, V = np.linalg.svd(self._rate_matrix.value)
+        _, _, V = np.linalg.svd(self._rate_matrix(density=density, atmosphere=atmosphere).value)
         # Select columns of V with smallest eigenvalues (returned in descending order)
         # NOTE: must take the absolute value as the SVD solution is only accurate up
         # to the sign. We require that the solutions must be positive.
