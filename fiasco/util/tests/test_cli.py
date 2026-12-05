@@ -46,6 +46,14 @@ def test_build_database_from_existing_tree(tmp_path, ascii_tree, check_database_
     assert [path.name for path in tmp_path.glob('*.h5*')] == [hdf5_dbase_root.name]
 
 
+def test_build_database_in_new_directory(tmp_path, ascii_tree, check_database_arguments):
+    hdf5_dbase_root = tmp_path / 'new' / 'directory' / 'chianti.h5'
+    result = CliRunner().invoke(cli.build_and_download_database,
+                                [str(hdf5_dbase_root), '--ascii-dbase', str(ascii_tree)])
+    assert result.exit_code == 0, result.output
+    assert hdf5_dbase_root.is_file()
+
+
 def test_build_database_from_tree_of_earlier_build(tmp_path, check_database_arguments):
     # Without --ascii-dbase, a tree next to the HDF5 database is used, so say which version it is
     (tmp_path / 'dbase').mkdir()

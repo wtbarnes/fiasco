@@ -94,6 +94,7 @@ def build_and_download_database(output, ascii_dbase, url, version):
     # a database the next time. So it is built under another name and renamed when it is done.
     partial_dbase_root = hdf5_dbase_root.with_name(f'{hdf5_dbase_root.name}.partial')
     partial_dbase_root.unlink(missing_ok=True)
+    hdf5_dbase_root.parent.mkdir(parents=True, exist_ok=True)
     try:
         check_database(partial_dbase_root, **kwargs)
         partial_dbase_root.replace(hdf5_dbase_root)
