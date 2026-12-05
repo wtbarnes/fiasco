@@ -289,7 +289,13 @@ def test_idl_compare_two_photon(idl_env, all_ions, idl_input_args, dbase_version
     new_input_args = copy.deepcopy(idl_input_args)
     new_input_args['temperature'] = 10**np.arange(4, 7.05, 0.05) * u.K
     # Rebuild collection with new temperature range tuned for 2-photon comparison
-    all_ions = fiasco.IonCollection(*[ion._new_instance(temperature=new_input_args['temperature']) for ion in all_ions])
+    # NOTE: A new temperature drops the proton to electron ratio of an ion, and computing it
+    # again for every ion takes most of the time of this test
+    all_ions = fiasco.IonCollection(*[
+        ion._new_instance(temperature=new_input_args['temperature'],
+                          proton_electron_ratio=new_input_args['proton_electron_ratio'])
+        for ion in all_ions
+    ])
     new_input_args['wavelength'] = np.arange(1,2000,1) * u.Angstrom
     idl_result = run_idl_script(idl_env,
                                 script,
