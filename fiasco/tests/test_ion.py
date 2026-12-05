@@ -798,3 +798,30 @@ def test_dielectronic_recombination_suppression_density_shapes(density, coupling
     o_6 = fiasco.Ion('O VI', np.logspace(5,7,50)*u.K, hdf5_dbase_root=hdf5_dbase_root)
     suppression = o_6._dielectronic_recombination_suppression(density, couple_density_to_temperature=coupling)
     assert suppression.shape == shape + o_6.temperature.shape
+
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize(('ion_name', 'n_levels'), [
+    # Without recombination rates for each level, the levels below the first one with a strong decay
+    ('C I', 6),
+    # Otherwise the levels that have recombination rates
+    ('C II', 5),
+    ('C III', 4),
+    ('C IV', 3),
+    ('C V', 1),
+])
+def test_n_levels_metastable(ion_name, n_levels, hdf5_dbase_root):
+    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    assert ion._n_levels_metastable == n_levels
+
+
+def test_bc_ionization_rate(c4):
+    rate = c4._bc_ionization_rate()
+    assert rate.shape == temperature.shape
+    assert u.allclose(rate, c4._bc_ionization_rate(ip=c4.ionization_potential))
+    assert u.allclose(rate[[0, 50, 99]], [8.452572e-13, 2.585993e-09, 1.811368e-09]*u.cm**3/u.s)
+    # A level that is closer to the continuum is ionized faster, and most of all at low temperatures
+    rate_excited = c4._bc_ionization_rate(ip=c4.ionization_potential - c4.levels.energy[1])
+    assert np.all(rate_excited > rate)
+    assert np.all(np.diff(rate_excited/rate) < 0)
