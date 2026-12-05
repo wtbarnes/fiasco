@@ -64,8 +64,8 @@ class Ion(IonBase):
     proton_electron_ratio : `float` or array-like, optional
         Ratio of proton to electron densities, :math:`n_H/n_e`, as a function of temperature. Can be a scalar value or
         an array with the same shape as ``temperature``. If not specified, this is calculated using
-        `~fiasco.proton_electron_ratio`. When instantiating many ions, it may be more efficient to precompute this
-        quantity and then pass it to the constructor through this keyword argument.
+        `~fiasco.proton_electron_ratio` the first time that it is needed. When many ions need it, it is more
+        efficient to precompute this quantity and then pass it to the constructor through this keyword argument.
     """
 
     @u.quantity_input
@@ -85,6 +85,9 @@ class Ion(IonBase):
         self.ionization_fraction = ionization_fraction
         self.ionization_potential = ionization_potential
         self.proton_electron_ratio = proton_electron_ratio
+        # NOTE: Kept so that the ratio is that of the datasets the ion is built with, as it was
+        # when it was calculated here, and not of those it has when the ratio is first needed.
+        self._proton_electron_ratio_kwargs = self._instance_kwargs
         self.gaunt_factor = GauntFactor(hdf5_dbase_root=self.hdf5_dbase_root)
 
     def _new_instance(self, temperature=None, **kwargs):
@@ -163,12 +166,9 @@ Using Datasets:
             kwargs['ionization_fraction'] = self.ionization_fraction
         if kwargs['ionization_potential'] is None:
             kwargs['ionization_potential'] = self.ionization_potential
-        # NOTE: It is possible that this property is needed prior to the proton/electron ratio
-        # being set. This logic guards against that.
-        try:
-            kwargs['proton_electron_ratio'] = self.proton_electron_ratio
-        except AttributeError:
-            self.log.debug('Proton/electron ratio not added to instance kwargs.')
+        # NOTE: Not using the property here as that calculates the ratio. If it has not been
+        # needed yet, the new instance calculates it when it needs it.
+        kwargs['proton_electron_ratio'] = self._proton_electron_ratio
         return kwargs
 
     def _has_dataset(self, dset_name):
@@ -232,13 +232,17 @@ Using Datasets:
         """
         Ratio of proton to electron number density as a function of temperature.
         """
+        # NOTE: Calculated on first use, as it takes far longer than building the ion and
+        # many calculations do not need it.
+        if self._proton_electron_ratio is None:
+            self.proton_electron_ratio = proton_electron_ratio(self.temperature, **self._proton_electron_ratio_kwargs)
         return self._proton_electron_ratio
 
     @proton_electron_ratio.setter
     def proton_electron_ratio(self, value):
-        if value is None:
-            value = proton_electron_ratio(self.temperature, **self._instance_kwargs)
-        self._proton_electron_ratio = u.Quantity(value*np.ones(self.temperature.shape))
+        if value is not None:
+            value = u.Quantity(value*np.ones(self.temperature.shape))
+        self._proton_electron_ratio = value
 
     def next_ion(self):
         """
@@ -709,14 +713,17 @@ Using Datasets:
         d_e = electron_density[:, np.newaxis, np.newaxis]
         rate_matrix = self._rate_matrix_radiative_decay + d_e*self._rate_matrix_collisional_electron
         if include_protons:
+            # NOTE: The ratio is only read once the proton data is known to be there, so that an
+            # error in calculating it is not taken for missing proton data.
             try:
-                d_p = self.proton_electron_ratio[:,np.newaxis,np.newaxis]*d_e
-                rate_matrix += d_p*self._rate_matrix_collisional_proton
+                rate_matrix_proton = self._rate_matrix_collisional_proton
             except MissingDatasetException:
                 self.log.warning(
                     f'No proton data available for {self.ion_name}. '
                     'Not including proton excitation and de-excitation in level populations calculation.'
                 )
+            else:
+                rate_matrix += self.proton_electron_ratio[:,np.newaxis,np.newaxis]*d_e*rate_matrix_proton
         # Add depopulating terms
         # NOTE: By summing over the rows, we are computing the processes that depopulate
         # that level by summing up all of the processes that populate *from* that level.
