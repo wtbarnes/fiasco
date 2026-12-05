@@ -19,9 +19,12 @@ from fiasco.util import cli
 def check_database_arguments(monkeypatch):
     # NOTE: Building the database takes minutes, so only the arguments it is called with are recorded
     arguments = {}
-    monkeypatch.setattr(cli,
-                        'check_database',
-                        lambda hdf5_dbase_root, **kwargs: arguments.update(hdf5_dbase_root=hdf5_dbase_root, **kwargs))
+
+    def check_database(hdf5_dbase_root, **kwargs):
+        hdf5_dbase_root.touch()
+        arguments.update(hdf5_dbase_root=hdf5_dbase_root, **kwargs)
+
+    monkeypatch.setattr(cli, 'check_database', check_database)
     return arguments
 
 
@@ -39,8 +42,8 @@ def test_build_database_from_existing_tree(tmp_path, ascii_tree, check_database_
     result = CliRunner().invoke(cli.build_and_download_database,
                                 [str(hdf5_dbase_root), '--ascii-dbase', str(ascii_tree)])
     assert result.exit_code == 0, result.output
-    assert check_database_arguments['hdf5_dbase_root'] == hdf5_dbase_root
     assert check_database_arguments['ascii_dbase_root'] == ascii_tree
+    assert [path.name for path in tmp_path.glob('*.h5*')] == [hdf5_dbase_root.name]
 
 
 def test_build_database_from_tree_of_earlier_build(tmp_path, check_database_arguments):
@@ -108,6 +111,19 @@ def test_build_database_url_and_version(tmp_path, check_database_arguments):
     assert result.exit_code != 0
     assert 'not both' in result.output
     assert not check_database_arguments
+
+
+def test_build_database_stopped(tmp_path, ascii_tree, monkeypatch):
+    # What is left of a build that is stopped is not taken for a database the next time
+    def check_database(hdf5_dbase_root, **kwargs):
+        hdf5_dbase_root.touch()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, 'check_database', check_database)
+    result = CliRunner().invoke(cli.build_and_download_database,
+                                [str(tmp_path / 'chianti.h5'), '--ascii-dbase', str(ascii_tree)])
+    assert result.exit_code != 0
+    assert not list(tmp_path.glob('*.h5*'))
 
 
 def test_build_database_exists(tmp_path, check_database_arguments):
