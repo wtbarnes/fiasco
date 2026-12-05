@@ -64,3 +64,47 @@ rebuilt by running the following code in python:
 
 which will overwrite the old HDF5 file (if any) with a new version.  The arguments of the function can alternatively point to your preferred location(s),
 rather than just using the default values.
+
+.. _fiasco-how-to-command-line:
+
+Use the Command Line Tools
+--------------------------
+
+fiasco comes with two commands, which need the ``cli`` extra:
+
+.. code-block:: shell
+
+   pip install "fiasco[cli]"
+
+``build_fiasco_dbase`` builds the HDF5 database at a given path.
+To build it from an ASCII database tree that you already have, pass the path to the tree:
+
+.. code-block:: shell
+
+   build_fiasco_dbase /path/to/chianti.h5 --ascii-dbase /path/to/chianti/dbase
+
+Without ``--ascii-dbase``, the ASCII database is first downloaded to a directory named :file:`dbase` next to the HDF5 file.
+If that directory already has a database, it is used and the command prints its version.
+The latest supported version is downloaded unless you ask for another one:
+
+.. code-block:: shell
+
+   build_fiasco_dbase /path/to/chianti.h5 --version 9.0.1
+
+To use a database that is not in the default location, see :ref:`fiasco-how-to-hdf5-location`.
+
+``plot_ioneq`` makes a quick-look plot of the ionization fractions in equilibrium of an element as a function of temperature:
+
+.. code-block:: shell
+
+   plot_ioneq Fe --filename iron.png
+
+By default, these are the ionization fractions tabulated in the database.
+With ``--rates``, they are calculated from the ionization and recombination rates, as in `fiasco.Element.equilibrium_ionization`.
+You can also select the ions to plot and set the temperatures, here 100 temperatures from :math:`10^5` to :math:`10^7` K:
+
+.. code-block:: shell
+
+   plot_ioneq O --rates --ion "O VI" --ion "O VII" --temperature 5 7 100
+
+Run either command with ``--help`` to see all of its options.
