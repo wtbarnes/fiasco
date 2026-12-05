@@ -1851,7 +1851,7 @@ Using Datasets:
             row = {f'p_{i}':0*u.eV for i in range(6)}
         # NOTE: Per the footnote to Table 5 of Nikolic et al. (2018), there are two special cases for
         # the p_0 coefficient for H-,He-,and Ne-like ions and for Si-like S III
-        if self.ion_name == 'S III':
+        if self.ion_name_roman == 'S III':
             row['p_0'] = 17.6874 * u.eV
         if self.isoelectronic_sequence in ['H', 'He', 'Ne']:
             row['p_0'] = 20*scipy.special.erfc(2*(x-x_a0)) * u.eV
