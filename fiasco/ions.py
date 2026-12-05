@@ -1582,7 +1582,7 @@ Using Datasets:
             interpolator_kwargs={'bc_type': 'natural'},
         )
         rates = u.Quantity(np.zeros(rates_interp.shape), rates_interp.unit)
-        f_interp = self._interpolate_ionization_fraction  # Alias to make lines shorter
+        f_interp = self._interpolate_atmosphere
         frac_h_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['H II fraction'])
         frac_he_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He II fraction'])
         frac_he_3 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He III fraction'])
@@ -1597,6 +1597,14 @@ Using Datasets:
         is_he_3 = np.logical_and(self._ctilvl['Z_perturber']==2, self._ctilvl['N_e_perturber']==0)
         rates[:, is_he_3] = rates_interp[:, is_he_3]*(frac_he_3*abundance_he*density_ratio)[:, np.newaxis]
         return rates
+
+    def _interpolate_atmosphere(self, temperature, temperature_data, data):
+        # NOTE: The interpolation gives NaN outside of the temperatures of the model atmosphere. There
+        # is no charge transfer at those temperatures, as in the IDL routine ch_adv_model_rates.
+        # Nor is there any with an ion that the atmosphere does not have, which cannot be interpolated.
+        if np.count_nonzero(data) < 2:
+            return u.Quantity(np.zeros(temperature.shape))
+        return np.nan_to_num(self._interpolate_ionization_fraction(temperature, temperature_data, data))
 
     @u.quantity_input(ip=u.eV)
     def _bc_ionization_rate(self, ip=None) -> u.cm**3 / u.s:
@@ -1948,7 +1956,7 @@ Using Datasets:
             interpolator_kwargs={'bc_type': 'natural'},
         )
         rates = u.Quantity(np.zeros(rates_interp.shape), rates_interp.unit)
-        f_interp = self._interpolate_ionization_fraction  # Alias to make lines shorter
+        f_interp = self._interpolate_atmosphere
         frac_h_1 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['H I fraction'])
         frac_he_1 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He I fraction'])
         frac_he_2 = f_interp(self.temperature, atmosphere['temperature'], atmosphere['He II fraction'])

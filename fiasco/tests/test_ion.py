@@ -39,6 +39,11 @@ def fe10(hdf5_dbase_root):
 
 
 @pytest.fixture
+def c2(hdf5_dbase_root):
+    return fiasco.Ion('C II', temperature, hdf5_dbase_root=hdf5_dbase_root)
+
+
+@pytest.fixture
 def c4(hdf5_dbase_root):
     return fiasco.Ion('C IV', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
@@ -70,6 +75,11 @@ def fe17(hdf5_dbase_root):
 @pytest.fixture
 def fe20(hdf5_dbase_root):
     return fiasco.Ion('Fe XX', temperature, hdf5_dbase_root=hdf5_dbase_root)
+
+
+@pytest.fixture
+def atmosphere(hdf5_dbase_root):
+    return fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
 
 
 def test_new_instance(ion):
@@ -825,3 +835,21 @@ def test_bc_ionization_rate(c4):
     rate_excited = c4._bc_ionization_rate(ip=c4.ionization_potential - c4.levels.energy[1])
     assert np.all(rate_excited > rate)
     assert np.all(np.diff(rate_excited/rate) < 0)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+@pytest.mark.parametrize(('rate_name', 'n_transitions'), [
+    ('charge_transfer_ionization_rate', 5),
+    ('charge_transfer_recombination_rate', 7),
+])
+def test_charge_transfer_rate(c2, atmosphere, rate_name, n_transitions):
+    rate = getattr(c2, rate_name)(atmosphere)
+    assert rate.shape == temperature.shape + (n_transitions,)
+    # There is no charge transfer at the temperatures that the model atmosphere does not reach
+    in_atmosphere = temperature <= atmosphere['temperature'].max()
+    assert np.all(rate[in_atmosphere] > 0)
+    assert np.all(rate[~in_atmosphere] == 0)
+    # Nor is there any with an ion that the atmosphere does not have
+    for name in ['H I', 'H II', 'He I', 'He II', 'He III']:
+        atmosphere[f'{name} fraction'] = 0
+    assert np.all(getattr(c2, rate_name)(atmosphere) == 0)
