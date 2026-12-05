@@ -84,6 +84,7 @@ To build it from an ASCII database tree that you already have, pass the path to 
    build_fiasco_dbase /path/to/chianti.h5 --ascii-dbase /path/to/chianti/dbase
 
 Without ``--ascii-dbase``, the ASCII database is first downloaded to a directory named :file:`dbase` next to the HDF5 file.
+If that directory already has a database, it is used and the command prints its version.
 The latest supported version is downloaded unless you ask for another one:
 
 .. code-block:: shell

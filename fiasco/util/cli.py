@@ -17,7 +17,7 @@ except ImportError as e:
 
 import fiasco
 
-from fiasco.util import check_database
+from fiasco.util import check_database, read_chianti_version
 from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
 
 
@@ -74,6 +74,9 @@ def build_and_download_database(output, ascii_dbase, url, version):
         if url is not None or version is not None:
             raise click.UsageError(f'ASCII database already exists at {ascii_dbase_root}. '
                                    'Specify URL, version, or existing path.')
+        # NOTE: Without --ascii-dbase this may be a tree that an earlier build left there
+        click.echo(f'Building from the CHIANTI {read_chianti_version(ascii_dbase_root)} database '
+                   f'at {ascii_dbase_root}')
     elif ascii_dbase_root.is_dir() and any(ascii_dbase_root.iterdir()):
         raise click.UsageError(f'There is no ASCII database at {ascii_dbase_root}, as it has no VERSION file, '
                                'and the database is not downloaded to it, as it is not empty. '
