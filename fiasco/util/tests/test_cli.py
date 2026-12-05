@@ -1,11 +1,16 @@
 """
 Tests for the command line tools
 """
+import astropy.units as u
 import importlib
+import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 import sys
 
 from click.testing import CliRunner
+
+import fiasco
 
 from fiasco.util import cli
 
@@ -43,6 +48,73 @@ def test_build_database_download_to_existing_tree(tmp_path, check_database_argum
     assert result.exit_code != 0
     assert 'already exists' in result.output
     assert not check_database_arguments
+
+
+@pytest.mark.parametrize(('download_option', 'url'), [
+    ([], f'http://download.chiantidatabase.org/CHIANTI_{cli.LATEST_VERSION}_database.tar.gz'),
+    (['--version', '9.0.1'], 'http://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'),
+    (['--url', 'http://example.org/chianti.tar.gz'], 'http://example.org/chianti.tar.gz'),
+])
+def test_build_database_download(tmp_path, check_database_arguments, download_option, url):
+    result = CliRunner().invoke(cli.build_and_download_database, [str(tmp_path / 'chianti.h5'), *download_option])
+    assert result.exit_code == 0, result.output
+    assert check_database_arguments['ascii_dbase_url'] == url
+    # Without --ascii-dbase, the tree is downloaded to a directory next to the HDF5 database
+    assert check_database_arguments['ascii_dbase_root'] == tmp_path / 'dbase'
+
+
+def test_build_database_url_and_version(tmp_path, check_database_arguments):
+    result = CliRunner().invoke(cli.build_and_download_database,
+                                [str(tmp_path / 'chianti.h5'),
+                                 '--version', '9.0.1',
+                                 '--url', 'http://example.org/chianti.tar.gz'])
+    assert result.exit_code != 0
+    assert 'not both' in result.output
+    assert not check_database_arguments
+
+
+def test_build_database_exists(tmp_path, check_database_arguments):
+    hdf5_dbase_root = tmp_path / 'chianti.h5'
+    hdf5_dbase_root.touch()
+    result = CliRunner().invoke(cli.build_and_download_database, [str(hdf5_dbase_root)])
+    assert result.exit_code == 0, result.output
+    assert 'already exists' in result.output
+    assert not check_database_arguments
+
+
+@pytest.fixture
+def plot_helium(tmp_path, hdf5_dbase_root):
+    # NOTE: The command leaves its figure as the current one, so the axes it drew on are returned
+    def plot(*options):
+        filename = tmp_path / 'helium.png'
+        result = CliRunner().invoke(cli.plot_ionization_equilibrium,
+                                    ['He', '--database', str(hdf5_dbase_root), '--filename', str(filename), *options])
+        assert result.exit_code == 0, result.output
+        assert filename.is_file()
+        return plt.gcf().axes[0]
+    yield plot
+    plt.close('all')
+
+
+@pytest.mark.parametrize(('options', 'stages', 'temperature_limits'), [
+    ([], ['I', 'II', 'III'], (1e4, 1e9)),
+    (['--rates'], ['I', 'II', 'III'], (1e4, 1e9)),
+    (['--ion', 'He II', '--ion', 'He 3', '--temperature', '4', '6', '20'], ['II', 'III'], (1e4, 1e6)),
+])
+def test_plot_ionization_equilibrium(plot_helium, options, stages, temperature_limits):
+    ax = plot_helium(*options)
+    assert [text.get_text() for text in ax.texts] == stages
+    assert len(ax.lines) == len(stages)
+    assert np.allclose(ax.get_xlim(), temperature_limits)
+
+
+def test_plot_ionization_equilibrium_rates(plot_helium, hdf5_dbase_root):
+    helium = fiasco.Element('He', np.logspace(4, 9, 100)*u.K, hdf5_dbase_root=hdf5_dbase_root)
+    tabulated = plot_helium('--ion', 'He II').lines[0].get_ydata()
+    assert u.allclose(tabulated, helium[1].ionization_fraction)
+    from_rates = plot_helium('--ion', 'He II', '--rates').lines[0].get_ydata()
+    assert u.allclose(from_rates, helium.equilibrium_ionization[:, 1])
+    assert not u.allclose(from_rates, tabulated)
 
 
 def test_missing_click(monkeypatch):
