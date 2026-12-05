@@ -216,7 +216,14 @@ Using Datasets:
         # This is a near direct translation of metastable_levels.pro from the CHIANTI IDL code.
         density = 1e10*u.cm**(-3)  # TODO: make this configurable somehow?
         threshold = 5e4 * u.Unit('cm-3 s')  # TODO: make this configurable somehow?
-        kBT = self.formation_temperature.to('eV', equivalencies=u.equivalencies.temperature_energy())
+        # NOTE: As in the IDL routine, this is at the temperature of the largest tabulated ionization
+        # fraction, so that the levels do not depend on the temperatures of the ion.
+        if self._dset_names['ionization_fraction'] is None:
+            temperature = self.formation_temperature
+        else:
+            tabulated = self._ion_fraction[self._dset_names['ionization_fraction']]
+            temperature = tabulated['temperature'][np.argmax(tabulated['ionization_fraction'])]
+        kBT = temperature.to('eV', equivalencies=u.equivalencies.temperature_energy())
         elvlc_factor = np.exp(-self.levels.energy/kBT)/self.levels.weight
         is_not_tp = ~self.transitions.is_twophoton
         A_values = self.transitions.A[is_not_tp]
