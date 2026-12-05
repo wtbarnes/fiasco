@@ -3,10 +3,17 @@ CLI entrypoints for various tasks.
 """
 
 import astropy.units as u
-import click
 import matplotlib.pyplot as plt
 import numpy as np
 import pathlib
+
+# NOTE: The scripts are installed with or without the "cli" extra, so say how to get click.
+# matplotlib is always there, as plasmapy needs it.
+try:
+    import click
+except ImportError as e:
+    raise ImportError('The command line tools of fiasco need click. '
+                      'Install it with: pip install "fiasco[cli]"') from e
 
 import fiasco
 

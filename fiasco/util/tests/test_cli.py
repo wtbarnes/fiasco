@@ -1,7 +1,9 @@
 """
 Tests for the command line tools
 """
+import importlib
 import pytest
+import sys
 
 from click.testing import CliRunner
 
@@ -41,3 +43,9 @@ def test_build_database_download_to_existing_tree(tmp_path, check_database_argum
     assert result.exit_code != 0
     assert 'already exists' in result.output
     assert not check_database_arguments
+
+
+def test_missing_click(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'click', None)
+    with pytest.raises(ImportError, match=r'pip install "fiasco\[cli\]"'):
+        importlib.reload(cli)
