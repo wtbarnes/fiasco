@@ -17,7 +17,7 @@ except ImportError as e:
 
 import fiasco
 
-from fiasco.util import check_database, read_chianti_version
+from fiasco.util import check_database, parse_ion_name, read_chianti_version
 from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
 
 
@@ -158,6 +158,10 @@ def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names
     fig = plt.figure(figsize=(10,4), layout='constrained')
     ax = fig.add_subplot()
     for name in ion_names:
+        # NOTE: An element finds an ion by its stage alone, and stage 0 would be its last ion
+        atomic_number, ionization_stage = parse_ion_name(name)
+        if atomic_number != el.atomic_number or not 1 <= ionization_stage <= el.atomic_number + 1:
+            raise click.BadParameter(f'{name} is not an ion of {el.element_name}.', param_hint='--ion')
         ion = el[name]
         if calculate_rates:
             ionization_fraction = el.equilibrium_ionization[:, ion.charge_state]

@@ -171,6 +171,16 @@ def test_plot_ionization_equilibrium_outside_table(plot_helium):
         assert ionization_fraction == np.nanmax(line.get_ydata())
 
 
+@pytest.mark.parametrize('ion_name', ['Fe 2', 'He 0', 'He 4'])
+def test_plot_ionization_equilibrium_ion_of_other_element(tmp_path, hdf5_dbase_root, ion_name):
+    filename = tmp_path / 'helium.png'
+    result = CliRunner().invoke(cli.plot_ionization_equilibrium,
+                                ['He', '--database', str(hdf5_dbase_root), '--filename', str(filename), '--ion', ion_name])
+    assert result.exit_code != 0
+    assert f'{ion_name} is not an ion of helium' in result.output
+    assert not filename.exists()
+
+
 def test_plot_ionization_equilibrium_rates(plot_helium, hdf5_dbase_root):
     helium = fiasco.Element('He', np.logspace(4, 9, 100)*u.K, hdf5_dbase_root=hdf5_dbase_root)
     tabulated = plot_helium('--ion', 'He II').lines[0].get_ydata()
