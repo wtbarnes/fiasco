@@ -59,7 +59,7 @@ plot_ioneq = "fiasco.util.cli:plot_ionization_equilibrium"
 [project.optional-dependencies]
 all = ["fiasco"]
 test = [
-  "fiasco[all]",
+  "fiasco[all,cli]",
   "asdf-astropy>=0.5",
   "asdf>=3.1",
   "matplotlib>=3.8",
