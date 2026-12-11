@@ -544,7 +544,10 @@ def test_free_bound_radiative_loss(ion, h1):
         'c5', False, 4.08382025e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
         marks=pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
     ),
-    ('c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s),
+    pytest.param(
+        'c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        marks=pytest.mark.requires_dbase_version('>= 8')
+    ),
 ])
 def test_two_photon(request, ion_fixture_name, include_protons, expected):
     ion = request.getfixturevalue(ion_fixture_name)
@@ -553,6 +556,7 @@ def test_two_photon(request, ion_fixture_name, include_protons, expected):
     assert u.allclose(emission[30, 0, 0], expected)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('density', 'couple_density_to_temperature', 'expected_shape'), [
     (1e9*u.cm**(-3), False, (1,)),
     ([1e9,]*u.cm**(-3), False, (1,)),
@@ -726,6 +730,7 @@ def test_proton_electron_ratio_of_datasets_at_build(hdf5_dbase_root):
                       rtol=0)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_level_populations_missing_abundance(hdf5_dbase_root):
     # An error in calculating the ratio is not taken for an ion without proton data
     ion = fiasco.Ion('C 6', temperature[:1], abundance='not_an_abundance', hdf5_dbase_root=hdf5_dbase_root)
@@ -733,6 +738,7 @@ def test_level_populations_missing_abundance(hdf5_dbase_root):
         ion.level_populations(1e9 * u.cm**-3)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_level_populations_without_proton_data(hdf5_dbase_root, monkeypatch):
     # An ion without proton data does not need the ratio
     monkeypatch.setattr(fiasco.ions, 'proton_electron_ratio', None)
