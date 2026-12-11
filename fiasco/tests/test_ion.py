@@ -61,8 +61,7 @@ def n4(hdf5_dbase_root):
 
 @pytest.fixture
 def fe20(hdf5_dbase_root):
-    # NOTE: This ion was added because it has reclvl and cilvl files which
-    # we need to test the level-resolved rate correction factor
+    # Fe XX has level-resolved ionization rates and, in v8, recombination rates.
     return fiasco.Ion('Fe XX', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
 
@@ -336,39 +335,23 @@ def test_coupling_unequal_dimensions_exception(ion):
         _ = ion.level_populations([1e7, 1e8]*u.cm**(-3), couple_density_to_temperature=True)
 
 
-@pytest.fixture
-def pops_with_correction(fe20):
-    return fe20.level_populations(1e9*u.cm**(-3)).squeeze()
-
-
-@pytest.fixture
-def pops_no_correction(fe20):
-    return fe20.level_populations(1e9*u.cm**(-3),
-                                  include_level_resolved_rate_correction=False).squeeze()
-
-
 @pytest.mark.requires_dbase_version('>= 8')
-def test_level_populations_normalized(pops_no_correction, pops_with_correction):
+def test_level_populations_correction(fe20, dbase_version):
+    density = 1e9 * u.cm**(-3)
+    pops_with_correction = fe20.level_populations(density).squeeze()
+    pops_no_correction = fe20.level_populations(density, include_level_resolved_rate_correction=False).squeeze()
     assert u.allclose(pops_with_correction.sum(axis=1), 1, atol=None, rtol=1e-15)
     assert u.allclose(pops_no_correction.sum(axis=1), 1, atol=None, rtol=1e-15)
 
-
-@pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
-def test_level_populations_correction(fe20, pops_no_correction, pops_with_correction):
-    # Test level-resolved correction applied to correct levels
-    i_corrected = np.unique(np.concatenate([fe20._cilvl['upper_level'], fe20._reclvl['upper_level']]))
-    i_corrected -= 1
-    # This tests that, for at least some portion of the temperature axis, the populations are
-    # significantly different for each corrected level
-    pops_equal = u.isclose(pops_with_correction[:, i_corrected], pops_no_correction[:, i_corrected],
-                           atol=0.0, rtol=1e-5)
-    assert ~np.all(np.all(pops_equal, axis=0))
-    # All other levels should be unchanged (with some tolerance for renormalization)
-    is_uncorrected = np.ones(pops_no_correction.shape[-1], dtype=bool)
-    is_uncorrected[i_corrected] = False
-    i_uncorrected = np.where(is_uncorrected)
-    assert u.allclose(pops_with_correction[:, i_uncorrected], pops_no_correction[:, i_uncorrected],
-                      atol=0.0, rtol=1e-5)
+    # The ground level is never corrected. Ratios to it cancel the rescaling
+    # applied to all levels when the corrected populations are normalized.
+    changed = ~u.isclose(pops_with_correction / pops_with_correction[:, :1],
+                         pops_no_correction / pops_no_correction[:, :1],
+                         atol=0.0, rtol=1e-5)
+    changed_levels = np.flatnonzero(changed.any(axis=0)) + 1
+    ionization_levels = fe20._cilvl['upper_level']
+    recombination_levels = fe20._reclvl['upper_level'] if dbase_version.major == 8 else []
+    np.testing.assert_array_equal(changed_levels, np.union1d(ionization_levels, recombination_levels))
 
 
 @pytest.mark.requires_dbase_version('>= 8')
