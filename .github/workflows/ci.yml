@@ -25,7 +25,9 @@ jobs:
         - linux: py314
       coverage: 'codecov'
       cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      # The database only depends on its version, so every run shares the cache made on main.
+      # Update this key, here and below, when the default version of the database changes.
+      cache-key: chianti-11.0.2
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -40,7 +42,7 @@ jobs:
         - windows: py312
       coverage: 'codecov'
       cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      cache-key: chianti-11.0.2
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -63,7 +65,7 @@ jobs:
       envs: |
         - linux: py313
       cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      cache-key: chianti-11.0.2
 
   test_database_v7:
     if: |
@@ -144,6 +146,9 @@ jobs:
       envs: |
         - linux: build_docs-gallery
           python-version: '3.13'
+      # docs/conf.py downloads the database to this path
+      cache-path: ~/.fiasco/chianti_dbase
+      cache-key: chianti-11.0.2
       libraries: |
         apt:
           - graphviz

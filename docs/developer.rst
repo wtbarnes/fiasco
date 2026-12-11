@@ -153,5 +153,7 @@ It is probably easiest to do most of this in a single pull request though it is 
   This job should include the argument ``--ascii-dbase-url`` which points to the URL of the version of the database that was previously supported by default.
   The purpose of these jobs is to ensure backwards compatibility with previous releases of the database.
   Note that these jobs are only run on release branches, tags, and PRs with the "Run v<version_number> tests" label.
+- Update the ``cache-key`` of the jobs that cache the database in :file:`.github/workflows/ci.yml` to the new version.
+  Otherwise, the previous version of the database is restored from the cache and the tests are run with it.
 - Update the banner at the top of the documentation page to indicate that support has been added for a new version.
   This is configured in :file:`docs/conf.py`.
