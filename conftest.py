@@ -14,3 +14,5 @@ def pytest_addoption(parser):
     parser.addoption('--include-all-files', action='store_true', default=False)
     parser.addoption('--skip-version-check', action='store_true', default=False,
                      help='Do not check CHIANTI version')
+    parser.addoption('--require-latest-dbase', action='store_true',
+                     help='Fail if the cached ASCII database differs from the default CHIANTI version')

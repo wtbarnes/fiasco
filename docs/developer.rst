@@ -120,6 +120,9 @@ It is probably easiest to do most of this in a single pull request though it is 
   As an example, if support for version 10 is being added and the most recent release of v10 of the database is 10.1.1, all versions matching the pattern ``10.0.x`` and ``10.1.x`` should be added to the supported versions.
   Note that the last entry in ``ZENODO_RECORD_IDS`` will be treated as the latest version and the default version downloaded.
   As such, the entries should be ordered according to increasing version number.
+- Update the ``cache-key`` in the ``core`` job in :file:`.github/workflows/ci.yml` to ``chianti-<version>``.
+  The default database tests and the documentation build share this key and cache only the ASCII files.
+  The tests use ``--require-latest-dbase`` to catch a cached version that differs from the new default.
 - Use :file:`tools/generate_test_file_list.py` to add any files needed for testing to the list of files included in the test database.
   Note that you should avoid editing :file:`fiasco/tests/data/test_file_list.json` by hand.
 - Generate the list of file hashes for the new version of the database using :file:`tools/generate_hash_table.py`.

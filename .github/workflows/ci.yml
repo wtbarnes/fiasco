@@ -19,13 +19,15 @@ jobs:
   core:
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti'
+      posargs: &chianti-args '--ascii-dbase-root ~/.fiasco/chianti_dbase --require-latest-dbase'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py314
       coverage: 'codecov'
-      cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      # Keep the ASCII database path in sync with docs/conf.py so the jobs share a cache.
+      cache-path: &chianti-path ~/.fiasco/chianti_dbase
+      # Update this key when the default CHIANTI version changes.
+      cache-key: &chianti-key chianti-11.0.2
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -33,14 +35,14 @@ jobs:
     needs: [core]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti'
+      posargs: *chianti-args
       toxdeps: tox-pypi-filter
       envs: |
         - macos: py313
         - windows: py312
       coverage: 'codecov'
-      cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      cache-path: *chianti-path
+      cache-key: *chianti-key
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
@@ -58,12 +60,12 @@ jobs:
     needs: [tests]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti --include-all-files'
+      posargs: '--ascii-dbase-root ~/.fiasco/chianti_dbase --require-latest-dbase --include-all-files'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313
-      cache-path: ~/.chianti
-      cache-key: chianti-${{ github.event.number }}
+      cache-path: *chianti-path
+      cache-key: *chianti-key
 
   test_database_v7:
     if: |
@@ -144,6 +146,8 @@ jobs:
       envs: |
         - linux: build_docs-gallery
           python-version: '3.13'
+      cache-path: *chianti-path
+      cache-key: *chianti-key
       libraries: |
         apt:
           - graphviz

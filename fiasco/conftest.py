@@ -7,6 +7,7 @@ from packaging.version import Version
 
 from fiasco.tests import get_test_file_list
 from fiasco.util import check_database, read_chianti_version
+from fiasco.util.setup_db import LATEST_VERSION
 
 # Force MPL to use non-gui backends for testing.
 with contextlib.suppress(ImportError):
@@ -21,7 +22,15 @@ def ascii_dbase_tree(tmpdir_factory, request):
     path = request.config.getoption('--ascii-dbase-root', default=None)
     if path is None:
         path = tmpdir_factory.mktemp('chianti_dbase')
-    return pathlib.Path(path)
+    path = pathlib.Path(path)
+    # On a cache miss check_database downloads the default version.
+    if request.config.getoption('--require-latest-dbase', default=False) and (path / 'VERSION').is_file():
+        version = read_chianti_version(path)
+        if version != Version(LATEST_VERSION):
+            pytest.exit(f'Cached CHIANTI {version} differs from the default {LATEST_VERSION}. '
+                        'Update the cache key in .github/workflows/ci.yml.',
+                        returncode=pytest.ExitCode.TESTS_FAILED)
+    return path
 
 
 @pytest.fixture(scope='session')
