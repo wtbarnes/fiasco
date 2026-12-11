@@ -59,6 +59,7 @@ def fe_13(hdf5_dbase_root):
     return fiasco.Ion('Fe XIII', 10**np.arange(5.5, 6.5, 0.05)*u.K, hdf5_dbase_root=hdf5_dbase_root)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('numerator', 'denominator', 'expected_result'),[
     (203.795*u.AA, 202.044*u.AA, [0.03943299, 0.30409662, 0.95446010]),
     ('3s2 3p 3d 3D2 -- 3s2 3p2 3P2', '3s2 3p 3d 3P1 -- 3s2 3p2 3P0', [0.03943299, 0.30409662, 0.95446010]),
@@ -76,6 +77,7 @@ def test_line_ratio_wavelengths(fe_13, numerator, denominator, expected_result):
     assert u.allclose(result, expected_result, atol=None, rtol=5e-4)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_line_ratio_temperature(fe_13):
     density = 1e15 * u.K * u.cm**(-3) / fe_13.temperature
     ratio = fiasco.line_ratio(fe_13,

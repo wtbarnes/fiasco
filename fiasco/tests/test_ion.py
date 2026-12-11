@@ -544,7 +544,10 @@ def test_free_bound_radiative_loss(ion, h1):
         'c5', False, 4.08382025e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
         marks=pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
     ),
-    ('c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s),
+    pytest.param(
+        'c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        marks=pytest.mark.requires_dbase_version('>= 8')
+    ),
 ])
 def test_two_photon(request, ion_fixture_name, include_protons, expected):
     ion = request.getfixturevalue(ion_fixture_name)
@@ -553,6 +556,7 @@ def test_two_photon(request, ion_fixture_name, include_protons, expected):
     assert u.allclose(emission[30, 0, 0], expected)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('density', 'couple_density_to_temperature', 'expected_shape'), [
     (1e9*u.cm**(-3), False, (1,)),
     ([1e9,]*u.cm**(-3), False, (1,)),
