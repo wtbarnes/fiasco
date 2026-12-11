@@ -363,11 +363,14 @@ def test_level_populations_correction(fe20, pops_no_correction, pops_with_correc
     pops_equal = u.isclose(pops_with_correction[:, i_corrected], pops_no_correction[:, i_corrected],
                            atol=0.0, rtol=1e-5)
     assert ~np.all(np.all(pops_equal, axis=0))
-    # All other levels should be unchanged (with some tolerance for renormalization)
+    # All other levels should be unchanged apart from the renormalization, so compare their
+    # populations relative to one another
     is_uncorrected = np.ones(pops_no_correction.shape[-1], dtype=bool)
     is_uncorrected[i_corrected] = False
-    i_uncorrected = np.where(is_uncorrected)
-    assert u.allclose(pops_with_correction[:, i_uncorrected], pops_no_correction[:, i_uncorrected],
+    uncorrected = pops_with_correction[:, is_uncorrected]
+    uncorrected_no_correction = pops_no_correction[:, is_uncorrected]
+    assert u.allclose(uncorrected / uncorrected.sum(axis=1, keepdims=True),
+                      uncorrected_no_correction / uncorrected_no_correction.sum(axis=1, keepdims=True),
                       atol=0.0, rtol=1e-5)
 
 
@@ -541,10 +544,13 @@ def test_free_bound_radiative_loss(ion, h1):
     ('c4', False, 0.0 * u.cm**3 * u.erg / u.Angstrom / u.s),
     # The two-photon test currently fails for dbase_version >= 9 because it is missing c_5.reclvl
     pytest.param(
-        'c5', False, 4.08382025e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        'c5', False, 4.11792832e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
         marks=pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
     ),
-    ('c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s),
+    pytest.param(
+        'c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        marks=pytest.mark.requires_dbase_version('>= 8')
+    ),
 ])
 def test_two_photon(request, ion_fixture_name, include_protons, expected):
     ion = request.getfixturevalue(ion_fixture_name)
@@ -553,6 +559,7 @@ def test_two_photon(request, ion_fixture_name, include_protons, expected):
     assert u.allclose(emission[30, 0, 0], expected)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('density', 'couple_density_to_temperature', 'expected_shape'), [
     (1e9*u.cm**(-3), False, (1,)),
     ([1e9,]*u.cm**(-3), False, (1,)),

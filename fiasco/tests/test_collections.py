@@ -106,7 +106,9 @@ def test_free_bound(another_collection, wavelength):
     assert fb.shape == temperature.shape + wavelength.shape if wavelength.shape else (1,)
     index_w = 50 if wavelength.shape else 0
     index_t = 24  # This is approximately where the ionization fraction for Fe V peaks
-    assert u.allclose(fb[index_t, index_w], 3.054237e-36 * u.Unit('erg cm3 s-1 Angstrom-1'), rtol=1e-6)
+    # NOTE: This number was computed with v11. It is 8e-6 higher for versions before 10.1, which
+    # have different bound-free Gaunt factor data.
+    assert u.allclose(fb[index_t, index_w], 3.054237e-36 * u.Unit('erg cm3 s-1 Angstrom-1'), rtol=1e-5)
 
 
 @pytest.mark.requires_dbase_version('>= 8')
