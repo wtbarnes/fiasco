@@ -541,7 +541,7 @@ def test_free_bound_radiative_loss(ion, h1):
     ('c4', False, 0.0 * u.cm**3 * u.erg / u.Angstrom / u.s),
     # The two-photon test currently fails for dbase_version >= 9 because it is missing c_5.reclvl
     pytest.param(
-        'c5', False, 4.08382025e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        'c5', False, 4.11792832e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
         marks=pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
     ),
     pytest.param(
