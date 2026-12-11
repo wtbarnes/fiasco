@@ -115,11 +115,11 @@ Note that this list is non-exhaustive and is the minimum number of steps require
 Support for new versions may require additional steps depending on the complexity of the changes from one database version to the next.
 It is probably easiest to do most of this in a single pull request though it is not required.
 
-- Add the new version number(s) to the ``SUPPORTED_VERSIONS`` list in :file:`fiasco/util/setup_db.py`.
+- Add the new version number(s), each with the ID of the `Zenodo record <https://doi.org/10.5281/zenodo.25104155>`__ that hosts it, to ``ZENODO_RECORD_IDS`` in :file:`fiasco/util/setup_db.py`.
   The number of new supported versions should include all versions between the last supported version and the most current version (including minor or bugfix versions as appropriate) for which support is being added.
-  As an example, if support for version 10 is being added and the most recent release of v10 of the database is 10.1.1, all versions matching the pattern ``10.0.x`` and ``10.1.x`` should be added to the supported versions list.
-  Note that the last entry in ``SUPPORTED_VERSIONS`` will be treated as the latest version and the default version downloaded.
-  As such, this list should be ordered according to increasing version number.
+  As an example, if support for version 10 is being added and the most recent release of v10 of the database is 10.1.1, all versions matching the pattern ``10.0.x`` and ``10.1.x`` should be added to the supported versions.
+  Note that the last entry in ``ZENODO_RECORD_IDS`` will be treated as the latest version and the default version downloaded.
+  As such, the entries should be ordered according to increasing version number.
 - Use :file:`tools/generate_test_file_list.py` to add any files needed for testing to the list of files included in the test database.
   Note that you should avoid editing :file:`fiasco/tests/data/test_file_list.json` by hand.
 - Generate the list of file hashes for the new version of the database using :file:`tools/generate_hash_table.py`.
