@@ -618,7 +618,6 @@ def test_create_ion_with_wrong_units_raises_unit_conversion_error(hdf5_dbase_roo
 
 def test_indexing_no_levels(hdf5_dbase_root):
     ion = fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root)
-    print(ion)
     assert [l for l in ion] == []
     with pytest.raises(IndexError, match='No energy levels available for Fe 1'):
         ion[0]
@@ -629,7 +628,10 @@ def test_repr_no_levels(hdf5_dbase_root):
     Ensures the repr can be printed without errors even when
     no energy level or transition information is available.
     """
-    assert fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root).__repr__
+    ion = fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    description = repr(ion)
+    assert 'Number of Levels: 0' in description
+    assert 'Number of Transitions: 0' in description
 
 
 def test_next_ion(ion):

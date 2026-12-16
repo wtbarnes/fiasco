@@ -94,7 +94,7 @@ def test_length(collection):
 @pytest.mark.parametrize('wavelength', [wavelength, wavelength[50]])
 def test_free_free(another_collection, wavelength):
     ff = another_collection.free_free(wavelength)
-    assert ff.shape == temperature.shape + wavelength.shape if wavelength.shape else (1,)
+    assert ff.shape == temperature.shape + (wavelength.size,)
     index_w = 50 if wavelength.shape else 0
     index_t = 24  # This is approximately where the ionization fraction for Fe V peaks
     assert u.allclose(ff[index_t, index_w], 4.131726e-41 * u.Unit('erg cm3 s-1 Angstrom-1'), rtol=1e-6)
@@ -103,7 +103,7 @@ def test_free_free(another_collection, wavelength):
 @pytest.mark.parametrize('wavelength', [wavelength, wavelength[50]])
 def test_free_bound(another_collection, wavelength):
     fb = another_collection.free_bound(wavelength)
-    assert fb.shape == temperature.shape + wavelength.shape if wavelength.shape else (1,)
+    assert fb.shape == temperature.shape + (wavelength.size,)
     index_w = 50 if wavelength.shape else 0
     index_t = 24  # This is approximately where the ionization fraction for Fe V peaks
     assert u.allclose(fb[index_t, index_w], 3.054237e-36 * u.Unit('erg cm3 s-1 Angstrom-1'), rtol=1e-6)
@@ -128,8 +128,10 @@ def test_radiative_loss(collection, hdf5_dbase_root):
     density = [1e9,1e10,1e11] * u.cm**-3
     rl = collection.radiative_loss(density)
     assert rl.shape == (len(temperature), len(density))
-    # These values have not been checked for correctness
-    assert u.allclose(rl[0], [3.94712758e-24, 4.10945014e-24, 4.12808010e-24] * u.erg * u.cm**3 / u.s)
+    # At the lowest temperature the continuum is too small to distinguish the total from line emission.
+    lines = collection.bound_bound_radiative_loss(density)
+    continuum = collection.free_free_radiative_loss() + collection.free_bound_radiative_loss()
+    assert u.allclose(rl, lines + continuum[:, np.newaxis])
 
 
 @pytest.mark.requires_dbase_version('>= 8')
