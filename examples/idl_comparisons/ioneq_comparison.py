@@ -39,7 +39,9 @@ def plot_idl_comparison(x, y_idl, y_python, fig, n_rows, i_row, quantity_name, t
     ax1.set_ylabel(quantity_name)
     # Ratio
     ax2 = fig.add_subplot(n_rows, 3, i_row+2, sharex=ax1)
-    ax2.plot(x, (y_python/y_idl).decompose())
+    # Ratios are undefined at temperatures where the ion fraction is zero.
+    ratio = y_python.to_value(y_idl.unit) / np.ma.masked_equal(y_idl.value, 0)
+    ax2.plot(x, ratio)
     ax2.axvspan(x[0], x_thresh_min, color='r', alpha=0.25)
     ax2.axvspan(x_thresh_max, x[-1], color='r', alpha=0.25)
     ax2.axhline(y=1, color='k', ls=':')
@@ -49,7 +51,7 @@ def plot_idl_comparison(x, y_idl, y_python, fig, n_rows, i_row, quantity_name, t
     ax2.set_ylim(1-diff_limit, 1+diff_limit)
     # Normalized difference
     ax3 = fig.add_subplot(n_rows, 3, i_row+3, sharex=ax1)
-    ax3.plot(x,  ((y_python - y_idl)/y_idl).decompose())
+    ax3.plot(x, ratio - 1)
     ax3.axvspan(x[0], x_thresh_min, color='r', alpha=0.25)
     ax3.axvspan(x_thresh_max, x[-1], color='r', alpha=0.25)
     ax3.axhline(y=0, color='k', ls=':')
