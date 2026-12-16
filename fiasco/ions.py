@@ -1057,7 +1057,7 @@ Using Datasets:
         Extrapolate table of level-resolved ionization or recombination rates to
         the temperature array of the ion. Values within the bounds of the temperature
         data are interpolated using ``interpolator``. Values outside of the interpolation
-        range are either filled with a scalare value or interpolated using the two points
+        range are either filled with a scalar value or interpolated using the two points
         on the boundary.
 
         .. note:: The reason this is a separate function is that in the CHIANTI IDL
@@ -1067,7 +1067,7 @@ Using Datasets:
 
         Parameters
         ----------
-        temperature table: `~astropy.units.Quantity`
+        temperature_table: `~astropy.units.Quantity`
             Temperature array corresponding to each level-resolved rate
         rate_table: `~astropy.units.Quantity`
             Temperature-dependent, level-resolved rate. The first axis must correspond
@@ -1141,6 +1141,15 @@ Using Datasets:
             default_lower_fill, default_upper_fill = None, None
             if log_space:
                 is_nonzero = r>0
+                # A logarithmic spline needs at least two positive samples. With fewer,
+                # keep the tabulated values and leave unsupported temperatures at zero.
+                if np.count_nonzero(is_nonzero) < 2:
+                    rate_interp.fill(-np.inf)
+                    if is_nonzero.any():
+                        i = np.argmax(is_nonzero)
+                        rate_interp[temperature == np.log10(t[i])] = np.log10(r[i])
+                    rates.append(rate_interp)
+                    continue
                 t = np.log10(t[is_nonzero])
                 r = np.log10(r[is_nonzero])
                 # This logic allows for passing zero rates through the interpolation in the case
@@ -1736,8 +1745,8 @@ Using Datasets:
         if density.shape != (1,) and density.shape != self.temperature.shape:
             raise ValueError('Temperature and density must be of equal length.')
         # NOTE: Without collisions, the populations of the levels that do not decay are not defined
-        if np.any(density <= 0):
-            raise ValueError('The density must be greater than zero.')
+        if not np.isfinite(density).all() or np.any(density <= 0):
+            raise ValueError('The density must be greater than zero and finite.')
 
     @u.quantity_input(density=u.cm**(-3))
     def _advanced_model_rate(self, rate, density) -> u.cm**3 / u.s:
@@ -1993,9 +2002,7 @@ Using Datasets:
             return 1
         density = np.atleast_1d(density)
         if couple_density_to_temperature:
-            if density.shape != (1,) and density.shape != self.temperature.shape:
-                raise ValueError('Temperature and density must be of equal length if density is '
-                                 'coupled to the temperature axis.')
+            self._check_rate_density(density)
         # "A" factor
         A_N = self._nikolic_a_factor()
         q_0 = (1 - np.sqrt(2/3/self.charge_state))*A_N/np.sqrt(self.charge_state)

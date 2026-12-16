@@ -425,6 +425,14 @@ def test_level_populations_correction_fe17(fe17):
     np.testing.assert_array_equal(np.flatnonzero(changed.any(axis=0)) + 1, levels)
 
 
+def test_level_resolved_rates_too_few_positive_samples(c6):
+    table = np.zeros((2, c6.temperature.size)) * u.cm**3 / u.s
+    table[1, 5] = 1e-12 * table.unit
+    temperatures = np.broadcast_to(c6.temperature.value, table.shape) * u.K
+    rates = c6._level_resolved_rates_interpolation(temperatures, table, log_space=True)
+    assert u.allclose(rates, table.T, atol=None)
+
+
 def test_level_resolved_rates_extrapolation_above_does_not_exceed_data(c6):
     # As in the IDL code, a rate that is still rising at the end of the data is not
     # extrapolated above its last value.
@@ -981,10 +989,11 @@ def test_rate_density_without_advanced_model(c6):
 
 
 @pytest.mark.parametrize('ion', ['c2', 'c6'])
-@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate'])
+@pytest.mark.parametrize('rate_name', ['ionization_rate', 'recombination_rate', 'dielectronic_recombination_rate'])
 def test_rate_density_errors(ion, rate_name, request):
     rate = getattr(request.getfixturevalue(ion), rate_name)
     with pytest.raises(ValueError, match='Temperature and density must be of equal length'):
         rate(density=[1e8, 1e9]*u.cm**(-3))
-    with pytest.raises(ValueError, match='The density must be greater than zero'):
-        rate(density=0*u.cm**(-3))
+    for density in [0, -1, np.nan, np.inf]:
+        with pytest.raises(ValueError, match='The density must be greater than zero and finite'):
+            rate(density=density*u.cm**(-3))
