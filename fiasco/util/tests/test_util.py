@@ -5,6 +5,7 @@ import packaging.version
 import pytest
 
 from fiasco.util import get_chianti_catalog, parse_ion_name, read_chianti_version
+from fiasco.util.setup_db import _get_chianti_dbase_url
 
 
 @pytest.mark.parametrize('ion_name', [
@@ -41,3 +42,11 @@ def test_get_chianti_catalog(ascii_dbase_root):
 def test_chianti_version(ascii_dbase_root):
     version = read_chianti_version(ascii_dbase_root)
     assert isinstance(version, packaging.version.Version)
+
+
+@pytest.mark.parametrize(('version', 'url'), [
+    ('8.0.7', 'https://zenodo.org/records/25104669/files/CHIANTI_v8.0.7_database.tar.gz'),
+    ('10.1', 'https://zenodo.org/records/25105658/files/CHIANTI_10.1_database.tar.gz'),
+])
+def test_get_chianti_dbase_url(version, url):
+    assert _get_chianti_dbase_url(version) == url

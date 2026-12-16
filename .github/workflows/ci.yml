@@ -74,7 +74,7 @@ jobs:
     needs: [tests]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url http://download.chiantidatabase.org/CHIANTI_v7.1.4_database.tar.gz --disable-file-hash --skip-version-check'
+      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://zenodo.org/records/25104367/files/CHIANTI_v7.1.4_database.tar.gz --disable-file-hash --skip-version-check'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313
@@ -93,7 +93,7 @@ jobs:
     needs: [tests]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url http://download.chiantidatabase.org/CHIANTI_v8.0.7_database.tar.gz'
+      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://zenodo.org/records/25104669/files/CHIANTI_v8.0.7_database.tar.gz'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313
@@ -112,7 +112,7 @@ jobs:
     needs: [tests]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://download.chiantidatabase.org/CHIANTI_v9.0.1_database.tar.gz'
+      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://zenodo.org/records/25105034/files/CHIANTI_v9.0.1_database.tar.gz'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313
@@ -131,7 +131,7 @@ jobs:
     needs: [tests]
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@v3
     with:
-      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://download.chiantidatabase.org/CHIANTI_10.1_database.tar.gz'
+      posargs: '--ascii-dbase-root ~/.chianti --ascii-dbase-url https://zenodo.org/records/25105658/files/CHIANTI_10.1_database.tar.gz'
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313

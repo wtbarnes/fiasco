@@ -20,22 +20,25 @@ from fiasco.util.exceptions import MissingASCIIFileError, UnsupportedVersionErro
 from fiasco.util.util import get_chianti_catalog, query_yes_no, read_chianti_version
 
 FIASCO_HOME = pathlib.Path.home() / '.fiasco'
-# List in order (oldest to newest) the supported versions of the database
-SUPPORTED_VERSIONS = [
-    '8.0',
-    '8.0.2',
-    '8.0.6',
-    '8.0.7',
-    '9.0',
-    '9.0.1',
-    '10.0',
-    '10.0.1',
-    '10.0.2',
-    '10.1',
-    '11.0',
-    '11.0.1',
-    '11.0.2',
-]
+# The supported versions of the database, in order (oldest to newest), and the ID of
+# the Zenodo record that hosts each one. Every version has its own record, all of them
+# versions of https://doi.org/10.5281/zenodo.25104155
+ZENODO_RECORD_IDS = {
+    '8.0': 25104453,
+    '8.0.2': 25104545,
+    '8.0.6': 25104607,
+    '8.0.7': 25104669,
+    '9.0': 25104986,
+    '9.0.1': 25105034,
+    '10.0': 25105516,
+    '10.0.1': 25105551,
+    '10.0.2': 25105602,
+    '10.1': 25105658,
+    '11.0': 25105698,
+    '11.0.1': 25105742,
+    '11.0.2': 25105774,
+}
+SUPPORTED_VERSIONS = list(ZENODO_RECORD_IDS)
 LATEST_VERSION = SUPPORTED_VERSIONS[-1]
 
 __all__ = ['check_database', 'download_dbase', 'build_hdf5_dbase']
@@ -47,7 +50,7 @@ def check_database(hdf5_dbase_root, **kwargs):
     HDF5 database.
 
     Check if the HDF5 database exists. If it does not, check if the ASCII database
-    exists. If it does not, download the raw ASCII database from the CHIANTI webpage.
+    exists. If it does not, download the raw ASCII database from Zenodo.
     Finally, build the HDF5 database from the ASCII database.
 
     Parameters
@@ -106,13 +109,14 @@ def check_database(hdf5_dbase_root, **kwargs):
 
 
 def _get_chianti_dbase_url(version=None):
-    chianti_url = 'http://download.chiantidatabase.org/CHIANTI_{version}_database.tar.gz'
+    chianti_url = 'https://zenodo.org/records/{record_id}/files/CHIANTI_{version}_database.tar.gz'
     if version is None:
         version=LATEST_VERSION
+    record_id = ZENODO_RECORD_IDS[version]
     if Version(version) < Version('10'):
         # The database versions are prepended with a "v" in versions earlier than 10
         version = f'v{version}'
-    return chianti_url.format(version=version)
+    return chianti_url.format(record_id=record_id, version=version)
 
 
 def download_dbase(ascii_dbase_url, ascii_dbase_root):

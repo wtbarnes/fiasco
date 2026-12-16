@@ -37,11 +37,11 @@ Next, you should see the following message:
 
 .. code-block:: console
 
-   No CHIANTI database found at $HOME/.fiasco/chianti_dbase. Download it from http://download.chiantidatabase.org/CHIANTI_vX.Y.Z_database.tar.gz? [y/N]
+   No CHIANTI database found at $HOME/.fiasco/chianti_dbase. Download it from https://zenodo.org/records/N/files/CHIANTI_X.Y.Z_database.tar.gz? [y/N]
 
 Press "y" to download this version of the CHIANTI database to this directory.
 Once you confirm, you should see a progress bar indicating the progress of the download of the tar file containing all the files in the CHIANTI database.
-Note that "vX.Y.Z" in the URL will be replaced by the current version of the database at the time of release.
+Note that "X.Y.Z" in the URL will be replaced by the current version of the database at the time of release and "N" by the ID of the Zenodo record that hosts it.
 This step should take about a minute or so.
 
 .. note::
