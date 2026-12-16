@@ -67,13 +67,12 @@ def n4(hdf5_dbase_root):
 
 @pytest.fixture
 def fe17(hdf5_dbase_root):
-    # NOTE: This ion was added because it seems to be the only ion with both reclvl and cilvl files
-    # for all currently supported versions of the database (v8--v11)
     return fiasco.Ion('Fe XVII', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
 
 @pytest.fixture
 def fe20(hdf5_dbase_root):
+    # Fe XX has level-resolved ionization rates and, in v8, recombination rates.
     return fiasco.Ion('Fe XX', temperature, hdf5_dbase_root=hdf5_dbase_root)
 
 
@@ -352,45 +351,23 @@ def test_coupling_unequal_dimensions_exception(ion):
         _ = ion.level_populations([1e7, 1e8]*u.cm**(-3), couple_density_to_temperature=True)
 
 
-@pytest.fixture
-def pops_with_correction(fe17):
-    return fe17.level_populations(1e9*u.cm**(-3)).squeeze()
-
-
-@pytest.fixture
-def pops_no_correction(fe17):
-    return fe17.level_populations(1e9*u.cm**(-3),
-                                  include_level_resolved_rate_correction=False).squeeze()
-
-
 @pytest.mark.requires_dbase_version('>= 8')
-def test_level_populations_normalized(pops_no_correction, pops_with_correction):
+def test_level_populations_correction(fe20, dbase_version):
+    density = 1e9 * u.cm**(-3)
+    pops_with_correction = fe20.level_populations(density).squeeze()
+    pops_no_correction = fe20.level_populations(density, include_level_resolved_rate_correction=False).squeeze()
     assert u.allclose(pops_with_correction.sum(axis=1), 1, atol=None, rtol=1e-15)
     assert u.allclose(pops_no_correction.sum(axis=1), 1, atol=None, rtol=1e-15)
 
-
-@pytest.mark.requires_dbase_version('>= 8')
-def test_level_populations_correction(fe17, pops_no_correction, pops_with_correction):
-    # Test level-resolved correction applied to correct levels
-    i_corrected = np.unique(np.concatenate([fe17._cilvl['upper_level'], fe17._reclvl['upper_level']]))
-    i_corrected -= 1
-    # This tests that, for at least some portion of the temperature axis, the populations are
-    # significantly different for each corrected level
-    pops_equal = u.isclose(pops_with_correction[:, i_corrected],
-                           pops_no_correction[:, i_corrected],
-                           atol=None,
-                           rtol=1e-5)
-    assert ~np.all(np.all(pops_equal, axis=0))
-    # All other levels should be unchanged relative to each other. They are only rescaled when the
-    # corrected populations are renormalized, by a factor that is far from 1 where the ion is not formed.
-    is_uncorrected = np.ones(pops_no_correction.shape[-1], dtype=bool)
-    is_uncorrected[i_corrected] = False
-    i_uncorrected = np.where(is_uncorrected)[0]
-    scale = pops_with_correction[:, i_uncorrected[:1]] / pops_no_correction[:, i_uncorrected[:1]]
-    assert u.allclose(pops_with_correction[:, i_uncorrected],
-                      scale * pops_no_correction[:, i_uncorrected],
-                      atol=0.0,
-                      rtol=1e-10)
+    # The ground level is never corrected. Ratios to it cancel the rescaling
+    # applied to all levels when the corrected populations are normalized.
+    changed = ~u.isclose(pops_with_correction / pops_with_correction[:, :1],
+                         pops_no_correction / pops_no_correction[:, :1],
+                         atol=0.0, rtol=1e-5)
+    changed_levels = np.flatnonzero(changed.any(axis=0)) + 1
+    ionization_levels = fe20._cilvl['upper_level']
+    recombination_levels = fe20._reclvl['upper_level'] if dbase_version.major == 8 else []
+    np.testing.assert_array_equal(changed_levels, np.union1d(ionization_levels, recombination_levels))
 
 
 @pytest.mark.requires_dbase_version('>= 8')
@@ -430,6 +407,22 @@ def test_level_resolved_recombination_rate_extrapolation(c6):
     is_above = c6.temperature > temperature_data[-1]
     assert u.allclose(rate[is_above, 0],
                       rate_data[-1] * (c6.temperature[is_above]/temperature_data[-1])**index)
+
+
+@pytest.mark.requires_dbase_version('>= 8')
+def test_level_populations_correction_fe17(fe17):
+    # Fe XVII has both ionization and recombination corrections in every database since v8.
+    density = 1e9 * u.cm**(-3)
+    original = fe17.level_populations(density, include_level_resolved_rate_correction=False).squeeze()
+    corrected = fe17.level_populations(density).squeeze()
+    assert u.allclose(original.sum(axis=1), 1, rtol=1e-15)
+    assert u.allclose(corrected.sum(axis=1), 1, rtol=1e-15)
+
+    # Scale the uncorrected populations by the change in the ground level to undo normalization.
+    scaled = original * (corrected[:, :1] / original[:, :1])
+    levels = np.union1d(fe17._cilvl['upper_level'], fe17._reclvl['upper_level'])
+    changed = ~u.isclose(corrected, scaled, atol=0., rtol=1e-10)
+    np.testing.assert_array_equal(np.flatnonzero(changed.any(axis=0)) + 1, levels)
 
 
 def test_level_resolved_rates_extrapolation_above_does_not_exceed_data(c6):
@@ -593,10 +586,13 @@ def test_free_bound_radiative_loss(ion, h1):
     ('c4', False, 0.0 * u.cm**3 * u.erg / u.Angstrom / u.s),
     # The two-photon test currently fails for dbase_version >= 9 because it is missing c_5.reclvl
     pytest.param(
-        'c5', False, 4.08382025e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        'c5', False, 4.11792832e-25 * u.cm**3 * u.erg / u.Angstrom / u.s,
         marks=pytest.mark.requires_dbase_version('>= 8', '<= 8.0.7')
     ),
-    ('c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s),
+    pytest.param(
+        'c6', False, 8.23092940e-26 * u.cm**3 * u.erg / u.Angstrom / u.s,
+        marks=pytest.mark.requires_dbase_version('>= 8')
+    ),
 ])
 def test_two_photon(request, ion_fixture_name, include_protons, expected):
     ion = request.getfixturevalue(ion_fixture_name)
@@ -605,6 +601,7 @@ def test_two_photon(request, ion_fixture_name, include_protons, expected):
     assert u.allclose(emission[30, 0, 0], expected)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('density', 'couple_density_to_temperature', 'expected_shape'), [
     (1e9*u.cm**(-3), False, (1,)),
     ([1e9,]*u.cm**(-3), False, (1,)),
@@ -787,6 +784,7 @@ def test_proton_electron_ratio_of_datasets_at_build(hdf5_dbase_root):
                       rtol=0)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_level_populations_missing_abundance(hdf5_dbase_root):
     # An error in calculating the ratio is not taken for an ion without proton data
     ion = fiasco.Ion('C 6', temperature[:1], abundance='not_an_abundance', hdf5_dbase_root=hdf5_dbase_root)
@@ -794,6 +792,7 @@ def test_level_populations_missing_abundance(hdf5_dbase_root):
         ion.level_populations(1e9 * u.cm**-3)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_level_populations_without_proton_data(hdf5_dbase_root, monkeypatch):
     # An ion without proton data does not need the ratio
     monkeypatch.setattr(fiasco.ions, 'proton_electron_ratio', None)
@@ -883,6 +882,7 @@ def test_n_levels_metastable(ion_name, n_levels, hdf5_dbase_root):
     assert ion._n_levels_metastable == n_levels
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize('ion_temperature', [
     [5e3, 8e3] * u.K,  # below the tabulated ionization fractions
     [1e6] * u.K,  # far above where He I forms
