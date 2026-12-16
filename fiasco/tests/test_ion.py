@@ -107,20 +107,21 @@ def test_level(ion):
 
 
 @pytest.mark.parametrize(('ion_name', 'n_levels'), [
-    # NOTE: The expected number of levels may change depending on the database version
-    # When they do, use a marker per parameterization to mark which ones apply to which
-    # version.
+    # NOTE: The expected number of levels depends on the database version, so each case is
+    # marked with the versions that it applies to.
     # NOTE: These ions are chosen because they cover the different cases of how to choose
     # the number of atomic levels in a model based upon the available atomic data.
-    ('Fe V', 34),
-    ('N IV', 136),
-    ('Ar XVIII', 24),
+    pytest.param('Fe V', 34, marks=pytest.mark.requires_dbase_version('>= 8')),
+    pytest.param('N IV', 20, marks=pytest.mark.requires_dbase_version('>= 8', '< 10')),
+    pytest.param('N IV', 136, marks=pytest.mark.requires_dbase_version('>= 10')),
+    pytest.param('Ar XVIII', 24, marks=pytest.mark.requires_dbase_version('>= 8')),
     ('Ti XXII', 0),
-    ('C IV', 923),
+    pytest.param('C IV', 331, marks=pytest.mark.requires_dbase_version('>= 8', '< 9')),
+    pytest.param('C IV', 923, marks=pytest.mark.requires_dbase_version('>= 9')),
 ])
 def test_n_levels(ion_name, n_levels, hdf5_dbase_root):
     test_ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
-    test_ion.n_levels == n_levels
+    assert test_ion.n_levels == n_levels
 
 
 def test_level_energy_parsing(fe10):
@@ -617,7 +618,6 @@ def test_create_ion_with_wrong_units_raises_unit_conversion_error(hdf5_dbase_roo
 
 def test_indexing_no_levels(hdf5_dbase_root):
     ion = fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root)
-    print(ion)
     assert [l for l in ion] == []
     with pytest.raises(IndexError, match='No energy levels available for Fe 1'):
         ion[0]
@@ -628,7 +628,10 @@ def test_repr_no_levels(hdf5_dbase_root):
     Ensures the repr can be printed without errors even when
     no energy level or transition information is available.
     """
-    assert fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root).__repr__
+    ion = fiasco.Ion('Fe 1', temperature, hdf5_dbase_root=hdf5_dbase_root)
+    description = repr(ion)
+    assert 'Number of Levels: 0' in description
+    assert 'Number of Transitions: 0' in description
 
 
 def test_next_ion(ion):
