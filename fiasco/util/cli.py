@@ -6,8 +6,10 @@ import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 import pathlib
+import tarfile
 
 from packaging.version import InvalidVersion, Version
+from tempfile import TemporaryDirectory
 
 # NOTE: The scripts are installed with or without the "cli" extra, so say how to get click.
 # matplotlib is always there, as plasmapy needs it.
@@ -19,16 +21,46 @@ except ImportError as e:
 
 import fiasco
 
-from fiasco.util import check_database, parse_ion_name, read_chianti_version
-from fiasco.util.setup_db import LATEST_VERSION, _get_chianti_dbase_url
+from fiasco.util import build_hdf5_dbase, download_dbase, parse_ion_name, read_chianti_version
+from fiasco.util.setup_db import LATEST_VERSION, SUPPORTED_VERSIONS, _get_chianti_dbase_url
 
 
 def _parse_version(ctx, param, value):
-    # NOTE: The URL is made from the version, and "v9.0.1" would be looked for as "vv9.0.1"
+    if value is None:
+        return None
     try:
-        return value if value is None else str(Version(value))
+        version = Version(value)
     except InvalidVersion:
         raise click.BadParameter(f'{value} is not a version number.')
+    # Zenodo records are keyed by the published spelling, e.g. 10.1 for 10.1.0.
+    for supported in SUPPORTED_VERSIONS:
+        if version == Version(supported):
+            return supported
+    raise click.BadParameter(f'No download for CHIANTI {value}. Choose from {", ".join(SUPPORTED_VERSIONS)} '
+                             'or supply an archive with --url.')
+
+
+def _database_version(tree):
+    try:
+        return read_chianti_version(tree)
+    except (InvalidVersion, IndexError) as e:
+        raise click.ClickException('Invalid CHIANTI VERSION file.') from e
+
+
+def _download_database(url, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    # Publish VERSION last so an interrupted extraction cannot look like a complete tree.
+    with TemporaryDirectory(dir=destination) as tmp:
+        tree = pathlib.Path(tmp)
+        download_dbase(url, tree)
+        if not (tree / 'VERSION').is_file():
+            raise click.ClickException('The archive has no top-level VERSION file.')
+        version = _database_version(tree)
+        if any(path.name != tree.name for path in destination.iterdir()):
+            raise click.ClickException(f'{destination} changed during the download.')
+        for path in sorted(tree.iterdir(), key=lambda p: p.name == 'VERSION'):
+            path.rename(destination / path.name)
+    return version
 
 
 @click.command()
@@ -58,7 +90,7 @@ def _parse_version(ctx, param, value):
     type=str,
     default=None,
     callback=_parse_version,
-    help=('Version of the CHIANTI database to download, for example 9.0.1. '
+    help=('Version of the CHIANTI database to download from Zenodo, for example 9.0.1. '
           f'Cannot be used with --url. Default: {LATEST_VERSION}.'),
 )
 def build_and_download_database(output, ascii_dbase, url, version):
@@ -71,46 +103,36 @@ def build_and_download_database(output, ascii_dbase, url, version):
     """
     if url is not None and version is not None:
         raise click.UsageError('Specify either --url or --version, not both.')
-    hdf5_dbase_root = pathlib.Path(output)
-    if hdf5_dbase_root.exists():
-        click.echo(f'HDF5 database already exists at {hdf5_dbase_root}')
+    if output.exists():
+        click.echo(f'HDF5 database already exists at {output}')
         return
-    ascii_dbase_root = ascii_dbase
-    if ascii_dbase_root is None:
-        ascii_dbase_root = hdf5_dbase_root.parent / 'dbase'
-    # NOTE: As in check_database, a tree is there if it has a VERSION file
-    if (ascii_dbase_root / 'VERSION').is_file():
-        # NOTE: This has to come before the default URL is set, as an existing tree is only
-        # a problem when a download is asked for
-        if url is not None or version is not None:
-            raise click.UsageError(f'ASCII database already exists at {ascii_dbase_root}. '
-                                   'Specify URL, version, or existing path.')
-        # NOTE: Without --ascii-dbase this may be a tree that an earlier build left there
-        click.echo(f'Building from the CHIANTI {read_chianti_version(ascii_dbase_root)} database '
-                   f'at {ascii_dbase_root}')
-    elif ascii_dbase_root.is_dir() and any(ascii_dbase_root.iterdir()):
-        raise click.UsageError(f'There is no ASCII database at {ascii_dbase_root}, as it has no VERSION file, '
-                               'and the database is not downloaded to it, as it is not empty. '
-                               'Pass the top of a database tree or an empty directory.')
-    if url is None:
-        url = _get_chianti_dbase_url(version=version)
-    kwargs = {
-        'ask_before': False,
-        'check_chianti_version': False,
-        'show_progress': True,
-        'ascii_dbase_url': url,
-        'ascii_dbase_root': ascii_dbase_root,
-    }
-    # NOTE: A build takes minutes, and what is left of one that is stopped would be taken for
-    # a database the next time. So it is built under another name and renamed when it is done.
-    partial_dbase_root = hdf5_dbase_root.with_name(f'{hdf5_dbase_root.name}.partial')
-    partial_dbase_root.unlink(missing_ok=True)
-    hdf5_dbase_root.parent.mkdir(parents=True, exist_ok=True)
+    if ascii_dbase is None:
+        ascii_dbase = output.parent / 'dbase'
+    if ascii_dbase.resolve().is_relative_to(output.resolve()):
+        raise click.UsageError('OUTPUT must be a file separate from the ASCII database directory.')
     try:
-        check_database(partial_dbase_root, **kwargs)
-        partial_dbase_root.replace(hdf5_dbase_root)
-    finally:
-        partial_dbase_root.unlink(missing_ok=True)
+        if (ascii_dbase / 'VERSION').is_file():
+            if url is not None or version is not None:
+                raise click.UsageError(f'ASCII database already exists at {ascii_dbase}. '
+                                       'Omit --url and --version to use it.')
+            tree_version = _database_version(ascii_dbase)
+        else:
+            if ascii_dbase.is_dir() and any(ascii_dbase.iterdir()):
+                raise click.UsageError(f'{ascii_dbase} is not empty and has no VERSION file. '
+                                       'Pass the top of a database tree or an empty directory.')
+            if url is None:
+                url = _get_chianti_dbase_url(version)
+            tree_version = _download_database(url, ascii_dbase)
+        click.echo(f'Building from the CHIANTI {tree_version} database at {ascii_dbase}')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        # A private directory keeps failed builds out of the way. A hard link publishes
+        # the complete file without overwriting another build that finished first.
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            partial = pathlib.Path(tmp) / output.name
+            build_hdf5_dbase(ascii_dbase, partial)
+            output.hardlink_to(partial)
+    except (OSError, tarfile.TarError) as e:
+        raise click.ClickException(str(e)) from e
 
 
 @click.command()

@@ -83,13 +83,19 @@ To build it from an ASCII database tree that you already have, pass the path to 
 
    build_fiasco_dbase /path/to/chianti.h5 --ascii-dbase /path/to/chianti/dbase
 
-Without ``--ascii-dbase``, the ASCII database is first downloaded to a directory named :file:`dbase` next to the HDF5 file.
-If that directory already has a database, it is used and the command prints its version.
-The latest supported version is downloaded unless you ask for another one:
+Without ``--ascii-dbase``, the command looks for a directory named :file:`dbase` next to the HDF5 file.
+If the directory already contains a database, the command prints its version and uses it.
+An existing HDF5 file is left unchanged.
+
+If the ASCII directory is missing or empty, the command downloads the latest supported version from Zenodo.
+Use ``--version`` to select a different release.
 
 .. code-block:: shell
 
-   build_fiasco_dbase /path/to/chianti.h5 --version 9.0.1
+   build_fiasco_dbase /path/to/v9/chianti.h5 --version 9.0.1
+
+You can also pass ``--url`` with the URL of a CHIANTI tar archive that contains a top-level :file:`VERSION` file.
+Both download options require a missing or empty ASCII directory.
 
 To use a database that is not in the default location, see :ref:`fiasco-how-to-hdf5-location`.
 
