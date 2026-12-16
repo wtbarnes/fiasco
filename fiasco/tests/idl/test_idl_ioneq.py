@@ -143,78 +143,31 @@ def test_level_resolved_ionization_rate_from_idl(
     assert u.allclose(fiasco_result, idl_result['rate'], rtol=rtol)
 
 
-# NOTE: The list of ions here is motivated by the need to test the different cases for different
-# isoelectronic sequences when calculating the suppression factor.
-@pytest.mark.requires_dbase_version('>= 10')
-@pytest.mark.parametrize('ion_name', [
-    'Si IV',
-    'S III',  # has its own low-temperature correction
-    'S V',
-    'Fe XII',
-    'Fe XIII',
-    'Fe XIV',
-    'O II',
-    'O III',
-    'O IV',
-    'O V',
-    'O VI',
-    'O VII',
-    'O VIII',
-])
-def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root):
-    script = """
-    temperature = {{ temperature | to_unit('K') | force_double_precision }}
-    density = {{ density | to_unit('cm-3') | force_double_precision }}
-    suppression = fltarr(n_elements(density))
-    for i=0,n_elements(density)-1 do begin
-        rate = ch_dr_suppress('{{ion_name}}', temperature, density=density[i], q0=q0, xa=xa, s=s)
-        suppression[i] = s
-    end
-    """
-    # Derived from the example suppression factor calculation shown in Fig. 2 of Nikolic et al. (2018)
-    temperature = 10**4.5 * u.K
-    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
-    density = np.logspace(0,15,30)*u.cm**(-3)
-    suppression = ion._dielectronic_recombination_suppression(density, couple_density_to_temperature=False)
-    idl_result = run_idl_script(idl_env,
-                                script,
-                                {'temperature': temperature, 'density': density, 'ion_name': ion._ion_name},
-                                ['suppression'],
-                                f'dielectronic_recombination_suppression_factor_{ion.atomic_number}_{ion.ionization_stage}',
-                                dbase_version,
-                                chianti_idl_version)
-    # CHIANTI IDL added the special cases from Table 5 in ch_dr_exp_eps.pro in 11.0.3.
-    special_case = ion.isoelectronic_sequence in ('H', 'He', 'Ne') or ion_name == 'S III'
-    if special_case and version_check(idl_result['chianti_idl_version'], '<', '11.0.3'):
-        pytest.skip(f'CHIANTI IDL versions before 11.0.3 omit the low-temperature correction for {ion_name}.')
-    assert u.allclose(idl_result['suppression'], suppression.squeeze(), rtol=1e-3)
-
-
 # NOTE: The level-resolved ionization and charge transfer rates are tabulated in steps of up to 0.4 dex
 # in temperature, over which they change by orders of magnitude. The IDL software fits a spline to the
-# four points around each temperature and fiasco fits one spline to all of the points. Between the
-# tabulated temperatures of the excitation autoionization rates of C II, the IDL software is up to 63%
-# above a rate that falls as exp(-E/kT) and fiasco is within 13% of it, and the ionization rate of C II
-# is up to 21% from that of the IDL software. So that the rest of the model is compared with a narrow
-# tolerance, the comparisons below use the interpolation of the IDL software.
+# four points around each temperature and fiasco fits one spline to all of the points. The two
+# ionization tolerances below cover the public calculation and a second comparison using the
+# IDL spline to isolate differences in the other parts of the advanced model.
 @pytest.mark.requires_dbase_version('>= 11')
-@pytest.mark.parametrize(('ion_name', 'atmosphere_model', 'rtol_ionization', 'rtol_recombination'), [
-    ('C I', None, 1e-3, 1e-4),  # only has level-resolved direct ionization rates
-    ('C I', 'avrett_atmosphere', 1e-3, 1e-4),
-    ('C II', None, 1e-3, 1e-4),
-    ('C II', 'avrett_atmosphere', 1e-3, 1e-4),
+@pytest.mark.parametrize(('ion_name', 'atmosphere_model', 'rtol_ionization', 'rtol_idl', 'rtol_recombination'), [
+    ('C I', None, 1e-3, 1e-3, 1e-4),  # only has level-resolved direct ionization rates
+    ('C I', 'avrett_atmosphere', 1e-3, 1e-3, 1e-4),
+    # The interpolation of the C II excitation autoionization rates changes the total by up to 21%.
+    ('C II', None, 0.21, 1e-3, 1e-4),
+    ('C II', 'avrett_atmosphere', 0.21, 1e-3, 1e-4),
     # Si III has no level-resolved ionization rates. The rates out of its levels are scaled from its
     # rate without a density, which is 5% from that of the IDL software at 10^4 K.
-    ('Si III', None, 0.06, 1e-4),
+    ('Si III', None, 0.06, 0.06, 1e-4),
     # Below 10^4.5 K, Si III is mostly ionized by charge transfer with He II. The fraction of He II is
     # calculated here and read from a file by the IDL software, and the two differ by up to 19%. The
     # model atmosphere is also interpolated in another way, which changes the recombination rate by 3%.
-    ('Si III', 'avrett_atmosphere', 0.2, 0.04),
+    ('Si III', 'avrett_atmosphere', 0.23, 0.2, 0.04),
 ])
 def test_advanced_model_rates_from_idl(
     ion_name,
     atmosphere_model,
     rtol_ionization,
+    rtol_idl,
     rtol_recombination,
     idl_env,
     idl_interpolation,
@@ -271,7 +224,9 @@ def test_advanced_model_rates_from_idl(
                      'recombination_rate': lambda x: x*u.Unit('cm3 s-1')}
     )
     assert u.allclose(
-        ion.ionization_rate(density=density, atmosphere=atmosphere), idl_result['ionization_rate'], rtol=rtol_ionization
+        ion.ionization_rate(density=density, atmosphere=atmosphere),
+        idl_result['ionization_rate'],
+        rtol=rtol_idl if idl_interpolation else rtol_ionization,
     )
     assert u.allclose(
         ion.recombination_rate(density=density, atmosphere=atmosphere),
@@ -332,7 +287,57 @@ def test_density_dependent_ionization_fraction_from_idl(
         dbase_version,
         chianti_idl_version,
     )
-    # NOTE: The largest difference is 8e-5, and 0.021 without the interpolation of the IDL software.
+    # Small fractions can be close to zero, so compare the absolute error.
     assert u.allclose(
-        carbon.equilibrium_ionization(density=density, atmosphere=atmosphere), idl_result['ioneq'].T, rtol=0, atol=5e-4
+        carbon.equilibrium_ionization(density=density, atmosphere=atmosphere),
+        idl_result['ioneq'].T,
+        rtol=0,
+        atol=5e-4 if idl_interpolation else 0.021,
     )
+
+
+# NOTE: The list of ions here is motivated by the need to test the different cases for different
+# isoelectronic sequences when calculating the suppression factor.
+@pytest.mark.requires_dbase_version('>= 10')
+@pytest.mark.parametrize('ion_name', [
+    'Si IV',
+    'S III',  # has its own low-temperature correction
+    'S V',
+    'Fe XII',
+    'Fe XIII',
+    'Fe XIV',
+    'O II',
+    'O III',
+    'O IV',
+    'O V',
+    'O VI',
+    'O VII',
+    'O VIII',
+])
+def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_env, dbase_version, chianti_idl_version, hdf5_dbase_root):
+    script = """
+    temperature = {{ temperature | to_unit('K') | force_double_precision }}
+    density = {{ density | to_unit('cm-3') | force_double_precision }}
+    suppression = fltarr(n_elements(density))
+    for i=0,n_elements(density)-1 do begin
+        rate = ch_dr_suppress('{{ion_name}}', temperature, density=density[i], q0=q0, xa=xa, s=s)
+        suppression[i] = s
+    end
+    """
+    # Derived from the example suppression factor calculation shown in Fig. 2 of Nikolic et al. (2018)
+    temperature = 10**4.5 * u.K
+    ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
+    density = np.logspace(0,15,30)*u.cm**(-3)
+    suppression = ion._dielectronic_recombination_suppression(density, couple_density_to_temperature=False)
+    idl_result = run_idl_script(idl_env,
+                                script,
+                                {'temperature': temperature, 'density': density, 'ion_name': ion._ion_name},
+                                ['suppression'],
+                                f'dielectronic_recombination_suppression_factor_{ion.atomic_number}_{ion.ionization_stage}',
+                                dbase_version,
+                                chianti_idl_version)
+    # CHIANTI IDL added the special cases from Table 5 in ch_dr_exp_eps.pro in 11.0.3.
+    special_case = ion.isoelectronic_sequence in ('H', 'He', 'Ne') or ion_name == 'S III'
+    if special_case and version_check(idl_result['chianti_idl_version'], '<', '11.0.3'):
+        pytest.skip(f'CHIANTI IDL versions before 11.0.3 omit the low-temperature correction for {ion_name}.')
+    assert u.allclose(idl_result['suppression'], suppression.squeeze(), rtol=1e-3)

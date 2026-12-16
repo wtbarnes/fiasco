@@ -2,7 +2,7 @@ import pytest
 
 import fiasco.ions
 
-from .helpers import IDLSpline, get_chianti_idl_version, setup_idl_environment
+from .helpers import get_chianti_idl_version, IDLSpline, setup_idl_environment
 
 
 @pytest.fixture(scope="session")
@@ -18,12 +18,12 @@ def idl_env(ascii_dbase_root, request):
     return setup_idl_environment(ascii_dbase_root, idl_codebase_root, idl_executable)
 
 
-@pytest.fixture
-def idl_interpolation(monkeypatch):
-    # NOTE: This is for the level-resolved ionization and charge transfer rates, so that what is
-    # calculated from them is compared with the IDL software without the difference from how
-    # they are interpolated.
-    monkeypatch.setattr(fiasco.ions, 'CubicSpline', IDLSpline)
+@pytest.fixture(params=[False, True], ids=['fiasco-spline', 'idl-spline'])
+def idl_interpolation(request, monkeypatch):
+    # Exercise the public calculation and isolate the effect of IDL's four-point spline.
+    if request.param:
+        monkeypatch.setattr(fiasco.ions, 'CubicSpline', IDLSpline)
+    return request.param
 
 
 @pytest.fixture(scope="session")
