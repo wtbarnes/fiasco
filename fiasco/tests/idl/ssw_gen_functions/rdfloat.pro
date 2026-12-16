@@ -7,19 +7,19 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
 ; PURPOSE:
 ;      Quickly read a numeric ASCII data file into IDL floating/double vectors.
 ; EXPLANATION:
-;      Columns of data may be separated by tabs or spaces.      This 
-;      program is fast but is restricted to data files where all columns can 
-;      be read as floating point (or all double precision).   
+;      Columns of data may be separated by tabs or spaces.      This
+;      program is fast but is restricted to data files where all columns can
+;      be read as floating point (or all double precision).
 ;
-;      Use READCOL if  greater flexibility is desired.   Use READFMT to read a 
+;      Use READCOL if  greater flexibility is desired.   Use READFMT to read a
 ;      fixed-format ASCII file.   Use FORPRINT to print columns of data.
 ;
 ; CALLING SEQUENCE:
-;      RDFLOAT, name, v1, [ v2, v3, v4, v5, ...  v19] 
+;      RDFLOAT, name, v1, [ v2, v3, v4, v5, ...  v19]
 ;                         COLUMNS, /DOUBLE, SKIPLINE = , NUMLINE = ]
 ;
 ; INPUTS:
-;      NAME - Name of ASCII data file, scalar string. 
+;      NAME - Name of ASCII data file, scalar string.
 ;
 ; OPTIONAL INPUT KEYWORDS:
 ;      COLUMNS - Numeric scalar or vector specifying which columns in the file
@@ -27,13 +27,13 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
 ;               output variable (v1) would contain column 3, the second would
 ;               contain column 7 and the third would contain column 11.   If
 ;               the number of elements in the COLUMNS vector is less than the
-;               number of output parameters, then consecutive columns are 
+;               number of output parameters, then consecutive columns are
 ;               implied.    For example, if 3 output parameters are supplied
 ;               (v1,v2,v3) and COLUMNS = 3, then columns 3,4, and 5 will be
-;               read.   
+;               read.
 ;      SKIPLINE - Integer scalar specifying number of lines to skip at the top
 ;              of file before reading.   Default is to start at the first line.
-;      NUMLINE - Integer scalar specifying number of lines in the file to read.  
+;      NUMLINE - Integer scalar specifying number of lines in the file to read.
 ;             Default is to read the entire file
 ;      /DOUBLE - If this keyword is set, then all variables are read in as
 ;              double precision.
@@ -42,24 +42,24 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
 ; OUTPUTS:
 ;      V1,V2,V3,...V19 - IDL vectors to contain columns of data.
 ;               Up to 19 columns may be read.  All output vectors are of type
-;               float, unless the /DOUBLE keyword is set, 
+;               float, unless the /DOUBLE keyword is set,
 ;
 ; EXAMPLES:
 ;      Each row in a file 'position.dat' contains a star number and 6 columns
-;      of data giving an RA and Dec in sexagesimal format.   Read into IDL 
-;      variables.     
+;      of data giving an RA and Dec in sexagesimal format.   Read into IDL
+;      variables.
 ;
-;       IDL> rdfloat,'position.dat',ID,hr,min,sec,deg,dmin,dsec  
+;       IDL> rdfloat,'position.dat',ID,hr,min,sec,deg,dmin,dsec
 ;
-;       All output vectors will be floating point.    To only read the 
+;       All output vectors will be floating point.    To only read the
 ;       declination vectors (Deg,dmin,dsec)
 ;
 ;       IDL> rdfloat,'position.dat',deg,dmin,dsec,col=4
 ;
 ; RESTRICTIONS:
-;      (1) All rows in the file must be formatted identically (except for 
-;          those skipped by SKIPLINE).    RDFLOAT reads the first line of 
-;          the data (after SKIPLINE) to determine the number of columns of 
+;      (1) All rows in the file must be formatted identically (except for
+;          those skipped by SKIPLINE).    RDFLOAT reads the first line of
+;          the data (after SKIPLINE) to determine the number of columns of
 ;          data.
 ;      (2) Cannot be used to read strings
 ; PROCEDURES USED:
@@ -96,9 +96,9 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
    if nlines LE 0 then begin
         message,'ERROR - File ' + name+' contains no data',/CON
 	return
-   endif     
+   endif
 
- 
+
    if ~keyword_set( SKIPLINE ) then skipline = 0
    nlines = nlines - skipline
    if keyword_set( NUMLINE) then nlines = numline < nlines
@@ -110,17 +110,17 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
    if skipline GT 0 then $
         skip_lun, lun, skipline, /lines
    readf,lun,temp
-      
+
    colval = strsplit(temp, count=ncol)         ;Determine number of columns
- 
+
 ;Create big output array and read entire file into the array
 
    bigarr = keyword_set(DOUBLE) ? dblarr(ncol, nlines, /NOZERO):  $
-                                  fltarr(ncol, nlines, /NOZERO) 
+                                  fltarr(ncol, nlines, /NOZERO)
 
    close,lun
    openr, lun, name
-   if skipline GT 0 then skip_lun, lun, skipline, /lines 
+   if skipline GT 0 then skip_lun, lun, skipline, /lines
 
    readf, lun, bigarr
    free_lun, lun
@@ -131,9 +131,9 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
    Nvector = (N_params()-1) < ncol
    if N_elements(columns) EQ 0 then c = indgen(nvector) else c = columns - 1
    Nc = N_elements(c)
-   if Nc LT nvector then c = [c,indgen(nvector-nc) + c[nc-1] +1 ] 
+   if Nc LT nvector then c = [c,indgen(nvector-nc) + c[nc-1] +1 ]
    v1 = reform( bigarr[c[0],*])
- 
+
    if Nvector GT 1 then v2 = reform( bigarr[c[1],*]) else return
    if Nvector GT 2 then v3 = reform( bigarr[c[2],*]) else return
    if Nvector GT 3 then v4 = reform( bigarr[c[3],*]) else return
@@ -151,7 +151,7 @@ pro rdfloat,name,v1,v2,v3,v4,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15,v16,v17, $
    if Nvector GT 15 then v16 = reform( bigarr[c[15],*]) else return
    if Nvector GT 16 then v17 = reform( bigarr[c[16],*]) else return
    if Nvector GT 17 then v18 = reform( bigarr[c[17],*]) else return
-   if Nvector GT 18 then v19 = reform( bigarr[c[18],*]) 
+   if Nvector GT 18 then v19 = reform( bigarr[c[18],*])
 
   return
   end
