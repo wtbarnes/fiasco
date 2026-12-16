@@ -174,8 +174,6 @@ def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_en
     # Derived from the example suppression factor calculation shown in Fig. 2 of Nikolic et al. (2018)
     temperature = 10**4.5 * u.K
     ion = fiasco.Ion(ion_name, temperature, hdf5_dbase_root=hdf5_dbase_root)
-    # There are bugs in the calculation of the suppression factors for H- and He-like ions that were
-    # fixed in versions 11.0.2 and 11.0.3 of the CHIANTI software
     density = np.logspace(0,15,30)*u.cm**(-3)
     suppression = ion._dielectronic_recombination_suppression(density, couple_density_to_temperature=False)
     idl_result = run_idl_script(idl_env,
@@ -185,9 +183,10 @@ def test_dielectronic_recombination_suppression_factor_from_idl(ion_name, idl_en
                                 f'dielectronic_recombination_suppression_factor_{ion.atomic_number}_{ion.ionization_stage}',
                                 dbase_version,
                                 chianti_idl_version)
-    if (ion.isoelectronic_sequence in ('H', 'He')) and version_check(idl_result['chianti_idl_version'], '<', '11.0.3'): # pragma: no cover
-        pytest.skip('Skipping dielectronic recombination suppression test for H- and He-like ions due '
-                    'to bugs in the IDL software in versions prior to v11.0.3.')
+    # CHIANTI IDL added the special cases from Table 5 in ch_dr_exp_eps.pro in 11.0.3.
+    special_case = ion.isoelectronic_sequence in ('H', 'He', 'Ne') or ion_name == 'S III'
+    if special_case and version_check(idl_result['chianti_idl_version'], '<', '11.0.3'):
+        pytest.skip(f'CHIANTI IDL versions before 11.0.3 omit the low-temperature correction for {ion_name}.')
     assert u.allclose(idl_result['suppression'], suppression.squeeze(), rtol=1e-3)
 
 
