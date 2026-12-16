@@ -67,7 +67,10 @@ def _download_database(url, destination):
     # Publish VERSION last so an interrupted extraction cannot look like a complete tree.
     with TemporaryDirectory(dir=destination) as tmp:
         tree = pathlib.Path(tmp)
-        download_dbase(url, tree)
+        try:
+            download_dbase(url, tree)
+        except ValueError as e:
+            raise click.BadParameter(str(e), param_hint='--url') from e
         if not (tree / 'VERSION').is_file():
             raise click.ClickException('The archive has no top-level VERSION file.')
         version = _database_version(tree)
@@ -249,11 +252,17 @@ def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names
             continue
         ax.plot(el.temperature, ionization_fraction)
         imax = np.nanargmax(ionization_fraction)
-        ax.text(el.temperature[imax].to_value('K'),
-                ionization_fraction[imax].to_value(),
-                ion.ionization_stage_roman,
-                verticalalignment='bottom',
-                horizontalalignment='center')
+        # Neutral and fully stripped ions often peak at the ends of the range.
+        offset, alignment = 0, 'center'
+        if imax == 0:
+            offset, alignment = 3, 'left'
+        elif imax == len(temperature) - 1:
+            offset, alignment = -3, 'right'
+        ax.annotate(ion.ionization_stage_roman,
+                    (temperature[imax].to_value('K'), ionization_fraction[imax].to_value()),
+                    xytext=(offset, 3), textcoords='offset points',
+                    va='bottom', ha=alignment)
+    ax.margins(y=0.1)
     ax.set_xscale('log')
     ax.set_xlabel('Temperature [K]')
     ax.set_ylabel('Ionization Fraction')

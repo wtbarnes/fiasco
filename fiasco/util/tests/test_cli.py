@@ -163,6 +163,15 @@ def test_build_database_output_is_ascii_directory(tmp_path, database_calls):
     assert not database_calls
 
 
+def test_build_database_invalid_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(setup_db, 'FIASCO_HOME', tmp_path / 'cache')
+    output = tmp_path / 'chianti.h5'
+    result = CliRunner().invoke(cli.build_and_download_database, [str(output), '--url', 'invalid path'])
+    assert result.exit_code == 2
+    assert '--url' in result.output
+    assert not output.exists()
+
+
 def test_build_database_download_interrupted(tmp_path, monkeypatch):
     def download(url, tree):
         (tree / 'VERSION').write_text('9.0.1\n')
@@ -253,6 +262,8 @@ def test_plot_ionization_equilibrium(plot_helium, options, stages, temperature_l
     assert [text.get_text() for text in ax.texts] == stages
     assert len(ax.lines) == len(stages)
     assert np.allclose(ax.get_xlim(), temperature_limits)
+    for label in ax.texts:
+        assert all(ax.bbox.contains(x, y) for x, y in label.get_window_extent().get_points())
 
 
 def test_plot_ionization_equilibrium_outside_table(plot_helium):
@@ -260,7 +271,7 @@ def test_plot_ionization_equilibrium_outside_table(plot_helium):
     ax = plot_helium('--temperature', '3', '6', '31')
     assert [text.get_text() for text in ax.texts] == ['I', 'II', 'III']
     for text, line in zip(ax.texts, ax.lines):
-        temperature, ionization_fraction = text.get_position()
+        temperature, ionization_fraction = text.xy
         assert temperature >= 1e4
         assert ionization_fraction == np.nanmax(line.get_ydata())
 
