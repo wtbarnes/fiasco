@@ -70,14 +70,14 @@ rather than just using the default values.
 Use the Command Line Tools
 --------------------------
 
-fiasco comes with two commands, which need the ``cli`` extra:
+Install the ``cli`` extra to run both commands.
 
 .. code-block:: shell
 
    pip install "fiasco[cli]"
 
 ``build_fiasco_dbase`` builds the HDF5 database at a given path.
-To build it from an ASCII database tree that you already have, pass the path to the tree:
+To use an existing ASCII database, pass the directory that contains its :file:`VERSION` file.
 
 .. code-block:: shell
 
@@ -99,15 +99,19 @@ Both download options require a missing or empty ASCII directory.
 
 To use a database that is not in the default location, see :ref:`fiasco-how-to-hdf5-location`.
 
-``plot_ioneq`` makes a quick-look plot of the ionization fractions in equilibrium of an element as a function of temperature:
+``plot_ioneq`` plots equilibrium ionization fractions against temperature for one element.
+It opens a window by default. Use ``--filename`` to save the plot or ``--database`` to select an HDF5 file.
 
 .. code-block:: shell
 
-   plot_ioneq Fe --filename iron.png
+   plot_ioneq Fe --database /path/to/chianti.h5 --filename iron.png
 
 By default, these are the ionization fractions tabulated in the database.
-With ``--rates``, they are calculated from the ionization and recombination rates, as in `fiasco.Element.equilibrium_ionization`.
-You can also select the ions to plot and set the temperatures, here 100 temperatures from :math:`10^5` to :math:`10^7` K:
+With ``--rates``, the command calls `fiasco.Element.equilibrium_ionization` without a density to calculate the low-density equilibrium.
+Use ``--ion`` once for each ion you want to plot.
+The first two values of ``--temperature`` are the base-10 logarithms of the temperature limits in kelvin.
+The third is the number of samples.
+This example uses 100 temperatures from :math:`10^5` to :math:`10^7` K.
 
 .. code-block:: shell
 

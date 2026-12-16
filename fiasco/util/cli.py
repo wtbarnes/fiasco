@@ -9,6 +9,7 @@ import pathlib
 import tarfile
 
 from packaging.version import InvalidVersion, Version
+from plasmapy.particles.exceptions import ParticleError
 from tempfile import TemporaryDirectory
 
 # NOTE: The scripts are installed with or without the "cli" extra, so say how to get click.
@@ -21,8 +22,22 @@ except ImportError as e:
 
 import fiasco
 
-from fiasco.util import build_hdf5_dbase, download_dbase, parse_ion_name, read_chianti_version
-from fiasco.util.setup_db import LATEST_VERSION, SUPPORTED_VERSIONS, _get_chianti_dbase_url
+from fiasco.util import (
+    build_hdf5_dbase,
+    download_dbase,
+    parse_ion_name,
+    read_chianti_version,
+)
+from fiasco.util.exceptions import (
+    MissingDatabaseError,
+    MissingDatasetException,
+    MissingIonError,
+)
+from fiasco.util.setup_db import (
+    _get_chianti_dbase_url,
+    LATEST_VERSION,
+    SUPPORTED_VERSIONS,
+)
 
 
 def _parse_version(ctx, param, value):
@@ -135,6 +150,24 @@ def build_and_download_database(output, ascii_dbase, url, version):
         raise click.ClickException(str(e)) from e
 
 
+def _parse_temperature(ctx, param, value):
+    low, high, count = value
+    if not low < high:
+        raise click.BadParameter('MIN must be less than MAX.')
+    return np.logspace(low, high, count) * u.K
+
+
+def _select_ion(element, name):
+    try:
+        atomic_number, stage = parse_ion_name(name)
+    except (ValueError, ParticleError) as e:
+        raise click.BadParameter(f'Invalid ion {name!r}. Try "Fe XVI" or "Fe 16".', param_hint='--ion') from e
+    # Element indexes by stage alone, so stage 0 would silently select the last ion.
+    if atomic_number != element.atomic_number or not 1 <= stage <= element.atomic_number + 1:
+        raise click.BadParameter(f'{name} is not an ion of {element.element_name}.', param_hint='--ion')
+    return element[stage - 1]
+
+
 @click.command()
 @click.argument(
     'element',
@@ -150,12 +183,13 @@ def build_and_download_database(output, ascii_dbase, url, version):
 @click.option(
     '--temperature',
     # NOTE: The limits are there to refuse a temperature in K, which would overflow
-    type=(click.FloatRange(0, 12), click.FloatRange(0, 12), click.IntRange(min=1)),
+    type=(click.FloatRange(0, 12), click.FloatRange(0, 12), click.IntRange(min=2)),
+    callback=_parse_temperature,
     metavar='MIN MAX NUMBER',
     default=(4,9,100),
     show_default=True,
     help=('Minimum and maximum of the base 10 logarithm of the temperature in K, '
-          'and the number of temperatures.')
+          'and the number of temperatures (at least two).')
 )
 @click.option(
     '--ion',
@@ -187,26 +221,33 @@ def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names
     The fraction of each of its ions is plotted against temperature, and
     labeled with the ionization stage.
     """
-    temperature = np.logspace(*temperature) * u.K
-    el = fiasco.Element(element, temperature, hdf5_dbase_root=database)
-    if not ion_names:
-        ion_names = [ion.ion_name for ion in el]
-    fig = plt.figure(figsize=(10,4), layout='constrained')
-    ax = fig.add_subplot()
-    for name in ion_names:
-        # NOTE: An element finds an ion by its stage alone, and stage 0 would be its last ion
-        atomic_number, ionization_stage = parse_ion_name(name)
-        if atomic_number != el.atomic_number or not 1 <= ionization_stage <= el.atomic_number + 1:
-            raise click.BadParameter(f'{name} is not an ion of {el.element_name}.', param_hint='--ion')
-        ion = el[name]
+    try:
+        el = fiasco.Element(element, temperature, hdf5_dbase_root=database)
+    except ParticleError as e:
+        raise click.BadParameter(f'Unknown element {element!r}.', param_hint='ELEMENT') from e
+    except (KeyError, MissingIonError) as e:
+        raise click.BadParameter(f'{element} is unavailable in this database.', param_hint='ELEMENT') from e
+    except (OSError, MissingDatabaseError) as e:
+        raise click.ClickException(str(e)) from e
+
+    ions = [_select_ion(el, name) for name in ion_names] if ion_names else el
+    try:
         if calculate_rates:
-            ionization_fraction = el.equilibrium_ionization[:, ion.charge_state]
+            fractions = el.equilibrium_ionization()
+            curves = [fractions[:, ion.charge_state] for ion in ions]
         else:
-            ionization_fraction = ion.ionization_fraction
-        ax.plot(el.temperature, ionization_fraction)
-        # NOTE: The tabulated fractions are NaN outside of the temperatures of the table
+            curves = [ion.ionization_fraction for ion in ions]
+    except MissingDatasetException as e:
+        raise click.ClickException(str(e)) from e
+    # Tabulated fractions are NaN outside the temperature range of the table.
+    if not np.any(np.isfinite(curves)):
+        raise click.BadParameter('No ionization fractions at these temperatures.', param_hint='--temperature')
+
+    fig, ax = plt.subplots(figsize=(10,4), layout='constrained')
+    for ion, ionization_fraction in zip(ions, curves):
         if np.all(np.isnan(ionization_fraction)):
             continue
+        ax.plot(el.temperature, ionization_fraction)
         imax = np.nanargmax(ionization_fraction)
         ax.text(el.temperature[imax].to_value('K'),
                 ionization_fraction[imax].to_value(),
@@ -221,4 +262,9 @@ def plot_ionization_equilibrium(element, calculate_rates, temperature, ion_names
     if filename is None:
         plt.show()
     else:
-        fig.savefig(filename)
+        try:
+            fig.savefig(filename)
+        except (OSError, ValueError) as e:
+            raise click.BadParameter(str(e), param_hint='--filename') from e
+        finally:
+            plt.close(fig)

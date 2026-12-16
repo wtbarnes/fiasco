@@ -11,6 +11,7 @@ import sys
 import tarfile
 
 from click.testing import CliRunner
+from unittest.mock import patch
 
 import fiasco
 
@@ -231,16 +232,15 @@ def test_build_database_exists(tmp_path, database_calls):
 
 @pytest.fixture
 def plot_helium(tmp_path, hdf5_dbase_root):
-    # NOTE: The command leaves its figure as the current one, so the axes it drew on are returned
     def plot(*options):
         filename = tmp_path / 'helium.png'
-        result = CliRunner().invoke(cli.plot_ionization_equilibrium,
-                                    ['He', '--database', str(hdf5_dbase_root), '--filename', str(filename), *options])
+        args = ['He', '--database', str(hdf5_dbase_root), '--filename', str(filename), *options]
+        with patch.object(plt, 'close', wraps=plt.close) as close:
+            result = CliRunner().invoke(cli.plot_ionization_equilibrium, args)
         assert result.exit_code == 0, result.output
         assert filename.is_file()
-        return plt.gcf().axes[0]
-    yield plot
-    plt.close('all')
+        return close.call_args.args[0].axes[0]
+    return plot
 
 
 @pytest.mark.parametrize(('options', 'stages', 'temperature_limits'), [
@@ -278,6 +278,10 @@ def test_plot_ionization_equilibrium_ion_of_other_element(tmp_path, hdf5_dbase_r
 @pytest.mark.parametrize('temperature', [
     ['1e4', '1e9', '100'],  # in K, and not the logarithm
     ['4', '9', '0'],
+    ['4', '9', '1'],
+    ['4', '4', '100'],
+    ['9', '4', '100'],
+    ['nan', '9', '100'],
 ])
 def test_plot_ionization_equilibrium_temperature_error(tmp_path, hdf5_dbase_root, temperature):
     filename = tmp_path / 'helium.png'
@@ -287,6 +291,33 @@ def test_plot_ionization_equilibrium_temperature_error(tmp_path, hdf5_dbase_root
     assert result.exit_code != 0
     assert "Invalid value for '--temperature'" in result.output
     assert not filename.exists()
+
+
+@pytest.mark.parametrize(('args', 'error'), [
+    (['Xx'], 'Unknown element'),
+    (['U'], 'unavailable in this database'),
+    (['He', '--ion', 'He'], 'Invalid ion'),
+    (['He', '--ion', 'He bad'], 'Invalid ion'),
+    (['He', '--ion', 'Xx II'], 'Invalid ion'),
+    (['He', '--temperature', '2', '3', '100'], 'No ionization fractions'),
+])
+def test_plot_ionization_equilibrium_invalid_input(tmp_path, hdf5_dbase_root, args, error):
+    filename = tmp_path / 'helium.png'
+    result = CliRunner().invoke(cli.plot_ionization_equilibrium,
+                                [*args, '--database', str(hdf5_dbase_root), '--filename', str(filename)])
+    assert result.exit_code == 2
+    assert error in result.output
+    assert not filename.exists()
+
+
+def test_plot_ionization_equilibrium_show(hdf5_dbase_root, monkeypatch):
+    figures = []
+    monkeypatch.setattr(plt, 'show', lambda: figures.append(plt.gcf()))
+    result = CliRunner().invoke(cli.plot_ionization_equilibrium, ['helium', '--database', str(hdf5_dbase_root)])
+    assert result.exit_code == 0, result.output
+    assert len(figures) == 1
+    assert len(figures[0].axes[0].lines) == 3
+    plt.close(figures[0])
 
 
 def test_plot_ionization_equilibrium_missing_database(tmp_path):
@@ -302,7 +333,7 @@ def test_plot_ionization_equilibrium_rates(plot_helium, hdf5_dbase_root):
     tabulated = plot_helium('--ion', 'He II').lines[0].get_ydata()
     assert u.allclose(tabulated, helium[1].ionization_fraction)
     from_rates = plot_helium('--ion', 'He II', '--rates').lines[0].get_ydata()
-    assert u.allclose(from_rates, helium.equilibrium_ionization[:, 1])
+    assert u.allclose(from_rates, helium.equilibrium_ionization()[:, 1])
     assert not u.allclose(from_rates, tabulated)
 
 
