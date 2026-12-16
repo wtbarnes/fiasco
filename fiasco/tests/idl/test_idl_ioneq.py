@@ -284,18 +284,18 @@ def test_advanced_model_rates_from_idl(
 @pytest.mark.requires_dbase_version('>= 11')
 @pytest.mark.parametrize('atmosphere_model', [None, 'avrett_atmosphere'])
 def test_density_dependent_ionization_fraction_from_idl(
-    atmosphere_model, idl_env, idl_interpolation, dbase_version, chianti_idl_version, hdf5_dbase_root
+    atmosphere_model, idl_env, idl_interpolation, dbase_version, chianti_idl_version, hdf5_dbase_root, tmp_path, monkeypatch
 ):
-    # NOTE: ch_calc_ioneq needs anytim, where_arr and rem_dup, which are not among the SolarSoft routines
-    # in ssw_gen_functions. New IDL results for this test need the SolarSoft "gen" tree on the IDL path.
+    # CH_CALC_IONEQ always writes a file. Give each run its own working directory.
+    monkeypatch.chdir(tmp_path)
     script = """
     !abund_file = FILEPATH('{{ abundance }}.abund', ROOT_DIR=!xuvtop, SUBDIR=['abundance', 'archive'])
     !ioneq_file = FILEPATH('chianti.ioneq', ROOT_DIR=!xuvtop, SUBDIR='ioneq')
     temperature = {{ temperature | to_unit('K') | force_double_precision }}
     density = {{ density | to_unit('cm-3') | force_double_precision }}
-    ; The ion fractions are always written to a file
-    outname = FILEPATH('fiasco_{{ atomic_symbol }}.ioneq', /TMP)
-    FILE_DELETE, outname, /ALLOW_NONEXISTENT
+    ; An explicit filename and string element names bypass these two SSW functions.
+    forward_function anytim, where_arr_numeric
+    outname = 'fiasco_{{ atomic_symbol }}.ioneq'
     {% if atmosphere_model %}
     atmosphere_file = FILEPATH('{{ atmosphere_model }}.dat', $
                                ROOT_DIR=!xuvtop, $
