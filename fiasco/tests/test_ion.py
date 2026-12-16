@@ -942,6 +942,19 @@ def test_advanced_model_rate(c2, atmosphere, rate_name):
 
 
 @pytest.mark.requires_dbase_version('>= 11')
+def test_advanced_recombination_without_suppression(c2, atmosphere):
+    density = 1e15*u.K*u.cm**(-3)/c2.temperature
+    rate = c2.recombination_rate(density, atmosphere, suppress_dielectronic_recombination=False)
+    # Turning off suppression restores the missing dielectronic contribution, weighted
+    # by the same metastable populations. Charge transfer should cancel in the difference.
+    restored = (c2.dielectronic_recombination_rate(level_resolved=True)
+                - c2.dielectronic_recombination_rate(density, level_resolved=True))
+    expected = c2.recombination_rate(density, atmosphere) + (restored*c2._metastable_level_populations(density)).sum(axis=1)
+    assert np.any(restored > 0)
+    assert u.allclose(rate, expected, rtol=1e-10)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
 def test_advanced_model_rate_low_density(c2):
     # At a low density every ion is in the ground level, which leaves the rate out of that level
     density = 1e-3*u.cm**(-3)
@@ -963,6 +976,8 @@ def test_rate_density_without_advanced_model(c6):
     assert u.allclose(c6.ionization_rate(density=density), c6.ionization_rate())
     assert np.all(c6.recombination_rate(density=density) <= c6.recombination_rate())
     assert np.any(c6.recombination_rate(density=density) < c6.recombination_rate())
+    assert u.allclose(c6.recombination_rate(density, suppress_dielectronic_recombination=False),
+                      c6.recombination_rate())
 
 
 @pytest.mark.parametrize('ion', ['c2', 'c6'])

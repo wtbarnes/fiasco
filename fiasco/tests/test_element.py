@@ -103,6 +103,10 @@ def test_equilibrium_ionization_density(hdf5_dbase_root):
     with_atmosphere = carbon.equilibrium_ionization(density=density, atmosphere=atmosphere)
     assert u.allclose(with_atmosphere.sum(axis=1), 1)
     assert u.allclose(np.abs(with_atmosphere - with_density).max(), 0.030, atol=1e-3)
+    unsuppressed = carbon.equilibrium_ionization(density, atmosphere, suppress_dielectronic_recombination=False)
+    assert u.allclose(unsuppressed.sum(axis=1), 1)
+    assert not u.allclose(unsuppressed, with_atmosphere)
+    assert not u.allclose(unsuppressed, low_density)
 
 
 def test_element_repr(element):

@@ -1719,7 +1719,7 @@ Using Datasets:
         return rate
 
     @u.quantity_input(density=u.cm**(-3))
-    def _metastable_recombination_rate(self, density, atmosphere=None) -> u.cm**3 / u.s:
+    def _metastable_recombination_rate(self, density=None, atmosphere=None) -> u.cm**3 / u.s:
         # Recombination rate out of each of the ground and metastable levels, with shape
         # (n_temperature, n_metastable). This follows the IDL routine ch_adv_model_rates.
         rate = u.Quantity(np.zeros(self.temperature.shape + (self._n_levels_metastable,)), 'cm3 s-1')
@@ -2135,7 +2135,8 @@ Using Datasets:
         return u.Quantity(rate_interp, 'cm3 s-1')
 
     @u.quantity_input(density=u.cm**(-3))
-    def recombination_rate(self, density=None, atmosphere=None) -> u.cm**3 / u.s:
+    def recombination_rate(self, density=None, atmosphere=None, *,
+                           suppress_dielectronic_recombination=True) -> u.cm**3 / u.s:
         r"""
         Total recombination rate as a function of temperature.
 
@@ -2189,6 +2190,10 @@ Using Datasets:
             Model atmosphere for the charge transfer with H and He, for example from
             `~fiasco.get_atmosphere_model`. It needs a density, and is only used for the ions
             with an advanced model. See `charge_transfer_recombination_rate` for its columns.
+        suppress_dielectronic_recombination : `bool`, optional
+            Apply density-dependent suppression to the dielectronic component when a density
+            is supplied. Set to `False` to use :math:`S=1` while retaining the density-dependent
+            level populations and any charge transfer.
 
         See Also
         --------
@@ -2200,9 +2205,11 @@ Using Datasets:
             raise ValueError('A density is needed to include the charge transfer with a model atmosphere.')
         if density is not None:
             self._check_rate_density(density)
+        # The population weights still need the physical density when suppression is disabled.
+        dr_density = density if suppress_dielectronic_recombination else None
         if density is not None and self._advanced_model_levels:
             return self._advanced_model_rate(
-                self._metastable_recombination_rate(density, atmosphere=atmosphere), density
+                self._metastable_recombination_rate(dr_density, atmosphere=atmosphere), density
             )
         # NOTE: If the trparams data is available, then it is prioritized over the sum
         # of the dielectronic and radiative recombination rates. This is also how the
@@ -2216,7 +2223,7 @@ Using Datasets:
         except MissingDatasetException:
             self.log.debug(f'No total recombination data available for {self.ion_name}.')
         else:
-            if density is not None:
+            if dr_density is not None:
                 self.log.warning(
                     'Total recombination rate data are only temperature dependent. '
                     f'Ignoring density input for {self.ion_name} recombination rate.'
@@ -2228,7 +2235,7 @@ Using Datasets:
             self.log.debug(f'No radiative recombination data available for {self.ion_name}.')
             rr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')
         try:
-            dr_rate = self.dielectronic_recombination_rate(density=density)
+            dr_rate = self.dielectronic_recombination_rate(density=dr_density)
         except MissingDatasetException:
             self.log.debug(f'No dielectronic recombination data available for {self.ion_name}.')
             dr_rate = u.Quantity(np.zeros(self.temperature.shape), 'cm3 s-1')

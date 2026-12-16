@@ -17,7 +17,7 @@ from fiasco import Element
 quantity_support()
 
 ################################################
-# First, create the `~fiasco.Element` object for carbon.
+# First, create the `~fiasco.Element` object for iron.
 temperature = 10**np.arange(4, 8, 0.01) * u.K
 el = Element('Fe', temperature)
 
@@ -29,8 +29,9 @@ el = Element('Fe', temperature)
 # the `~fiasco.Element.equilibrium_ionization` method.
 # We can use this to plot the population fraction of each ion as a
 # function of temperature.
+equilibrium = el.equilibrium_ionization()
 for ion in el:
-    ionization_fraction = el.equilibrium_ionization()[:, ion.charge_state]
+    ionization_fraction = equilibrium[:, ion.charge_state]
     imax = np.argmax(ionization_fraction)
     plt.plot(el.temperature, ionization_fraction)
     plt.text(el.temperature[imax], ionization_fraction[imax], ion.ionization_stage_roman,
@@ -57,10 +58,27 @@ plt.show()
 # Note that the two may not be equal due to differences in the rates when
 # the tabulated results were calculated or due to artifacts from the
 # interpolation.
-plt.plot(el.temperature, el.equilibrium_ionization()[:, el[11].charge_state], label='calculated')
+plt.plot(el.temperature, equilibrium[:, el[11].charge_state], label='calculated')
 plt.plot(el.temperature, el[11].ionization_fraction, label='interpolated')
 plt.xlim(5e5, 5e6)
 plt.xscale('log')
 plt.legend()
 plt.title(f'{el[11].ion_name_roman} Equilibrium Ionization')
+plt.show()
+
+################################################
+# At a given electron density, we can isolate the effect of suppressing
+# dielectronic recombination by calculating the fractions twice at the same
+# density. For ions with an advanced model, both calculations include the
+# density-dependent populations of the metastable levels.
+density = 1e10 * u.cm**-3
+suppressed = el.equilibrium_ionization(density)
+unsuppressed = el.equilibrium_ionization(density, suppress_dielectronic_recombination=False)
+fe_viii = el['Fe VIII']
+plt.plot(el.temperature, suppressed[:, fe_viii.charge_state], label='with suppression')
+plt.plot(el.temperature, unsuppressed[:, fe_viii.charge_state], label='without suppression')
+plt.xlim(1e5, 2e6)
+plt.xscale('log')
+plt.title(f'{fe_viii.ion_name_roman} at {density:latex_inline}')
+plt.legend()
 plt.show()
