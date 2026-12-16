@@ -142,10 +142,8 @@ It is probably easiest to do most of this in a single pull request though it is 
     To avoid a dependency on SSW, the minimum set of routines that the IDL software depends on is provided in :file:`fiasco/tests/idl/ssw_gen_functions`.
     When running these tests using a new version of the software, you may find that additional SSW routines are required.
     These should be added to :file:`fiasco/tests/idl/ssw_gen_functions` as needed.
-  - The contribution function comparison tests in :file:`fiasco/tests/idl/test_idl_goft.py` require manually selecting the wavelength of the line of interest as there is no direct way to specify a wavelength in physical units when computing the contribution function in the IDL software.
-    When running the test, if there is no cached file present, the IDL GUI wavelength selector should automatically be displayed.
-    You should select the wavelength appropriate for that test as shown in the test parametrization in :file:`fiasco/tests/idl/test_idl_goft.py`.
-    Once the result is cached to a file, this will no longer be necessary to do when rerunning the tests.
+  - The contribution function tests in :file:`fiasco/tests/idl/test_idl_goft.py` use ``CH_SYNTHETIC`` with ``/GOFT`` to select the nearest line without opening an IDL window.
+    Each reference records both the requested wavelength and the selected wavelength so the tests can check that IDL and fiasco used the same line.
 
 - Add a job to the CI configuration in :file:`.github/workflows/ci.yml` that explicitly tests the previous version of the database.
   This should follow the example of the jobs that are titled following the pattern ``test_database_v<version_number>``.
