@@ -565,6 +565,15 @@ def test_two_photon_density_shape(c5, density, couple_density_to_temperature, ex
     assert emission.shape == c5.temperature.shape+expected_shape+wavelength.shape
 
 
+@pytest.mark.requires_dbase_version('>= 8')
+def test_two_photon_includes_protons_by_default(c6):
+    # Proton collisions depopulate the upper level of the two-photon transition at high densities
+    kwargs = {'wavelength': 200 * u.Angstrom, 'electron_density': 1e12 * u.cm**(-3)}
+    emission = c6.two_photon(**kwargs)
+    assert u.allclose(emission, c6.two_photon(include_protons=True, **kwargs))
+    assert np.all(emission < c6.two_photon(include_protons=False, **kwargs))
+
+
 def test_free_bound_no_recombining(h1):
     # This is test the case where there is no data available for the recombining
     # ion (H 2)

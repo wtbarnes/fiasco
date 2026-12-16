@@ -2,7 +2,7 @@
 CHIANTI IDL Comparison: Continuum
 ==================================
 
-Compare the free-free and free-bound calculations to that in the CHIANTI IDL routines.
+Compare free-free, free-bound and two-photon emission with the CHIANTI IDL routines.
 """
 import matplotlib.colors
 import matplotlib.pyplot as plt
@@ -28,7 +28,8 @@ def plot_idl_comparison(wavelength, temperature, result_fiasco, result_idl):
     result_fiasco = result_fiasco.to_value('erg cm3 s-1 Angstrom-1')
     result_idl = result_idl.to_value('erg cm3 s-1 Angstrom-1')
     difference = result_fiasco - result_idl
-    difference_norm = difference / result_idl
+    # The relative difference is undefined where IDL predicts no emission.
+    difference_norm = difference / np.ma.masked_equal(result_idl, 0)
 
     fig = plt.figure(figsize=(10,10))
     axes = fig.subplot_mosaic(
@@ -65,8 +66,7 @@ def plot_idl_comparison(wavelength, temperature, result_fiasco, result_idl):
 # thermal bremsstrahlung.
 idl_result_freefree = read_idl_test_output('freefree_all_ions', LATEST_VERSION)
 ion_kwargs = {'abundance': idl_result_freefree['abundance'],
-              'ionization_fraction': idl_result_freefree['ionization_fraction'],
-              'proton_electron_ratio': 0.83}
+              'ionization_fraction': idl_result_freefree['ionization_fraction']}
 all_ions = [fiasco.Ion(ion_name, idl_result_freefree['temperature'], **ion_kwargs) for ion_name in fiasco.list_ions()]
 all_ions = fiasco.IonCollection(*all_ions)
 free_free = all_ions.free_free(idl_result_freefree['wavelength'])
@@ -84,8 +84,7 @@ print(idl_result_freefree['idl_script'])
 # continuum emission.
 idl_result_freebound = read_idl_test_output('freebound_all_ions', LATEST_VERSION)
 ion_kwargs = {'abundance': idl_result_freebound['abundance'],
-              'ionization_fraction': idl_result_freebound['ionization_fraction'],
-              'proton_electron_ratio': 0.83}
+              'ionization_fraction': idl_result_freebound['ionization_fraction']}
 all_ions = [fiasco.Ion(ion_name, idl_result_freebound['temperature'], **ion_kwargs) for ion_name in fiasco.list_ions()]
 all_ions = fiasco.IonCollection(*all_ions)
 free_bound = all_ions.free_bound(idl_result_freebound['wavelength'])
@@ -99,17 +98,20 @@ print('IDL code to produce free-bound result:')
 print(idl_result_freebound['idl_script'])
 
 ################################################
-# Finally, let's compare the outputs for the two-photon
-# continuum emission.
+# Finally, compare the two-photon continuum. The two-ion model can
+# require large rate matrices, so we evaluate a few temperatures at
+# a time to limit memory use when building the documentation.
 idl_result_twophoton = read_idl_test_output('twophoton_all_ions', LATEST_VERSION)
 ion_kwargs = {'abundance': idl_result_twophoton['abundance'],
-              'ionization_fraction': idl_result_twophoton['ionization_fraction'],
-              'proton_electron_ratio': 0.83}
-all_ions = [fiasco.Ion(ion_name, idl_result_twophoton['temperature'], **ion_kwargs) for ion_name in fiasco.list_ions()]
-all_ions = fiasco.IonCollection(*all_ions)
-two_photon = all_ions.two_photon(idl_result_twophoton['wavelength'],
-                                 idl_result_twophoton['density'],
-                                 use_two_ion_model=False).squeeze()
+              'ionization_fraction': idl_result_twophoton['ionization_fraction']}
+ion_names = fiasco.list_ions()
+spectra = []
+for temperature in np.array_split(idl_result_twophoton['temperature'], 6):
+    ions = [fiasco.Ion(name, temperature, **ion_kwargs) for name in ion_names]
+    all_ions = fiasco.IonCollection(*ions)
+    spectra.append(all_ions.two_photon(idl_result_twophoton['wavelength'],
+                                       idl_result_twophoton['density']))
+two_photon = np.concatenate(spectra).squeeze()
 plot_idl_comparison(idl_result_twophoton['wavelength'],
                     idl_result_twophoton['temperature'],
                     two_photon,
