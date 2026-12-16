@@ -34,6 +34,35 @@ def test_get_dem_model(model_name, hdf5_dbase_root):
         assert cname in dem_table.colnames
 
 
+@pytest.mark.requires_dbase_version('>= 11')
+def test_get_atmosphere_model(hdf5_dbase_root):
+    atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere', hdf5_dbase_root=hdf5_dbase_root)
+    assert isinstance(atmosphere, astropy.table.QTable)
+    # The parameters are interpolated in temperature, so only the rows where it rises are kept
+    assert len(atmosphere) == 112
+    assert np.all(np.diff(atmosphere['temperature']) > 0)
+    assert u.allclose(atmosphere['temperature'][[0, -1]], [4400, 1586000]*u.K)
+    for name in ['electron density', 'H density']:
+        assert atmosphere[name].unit.is_equivalent('cm-3')
+    assert u.allclose(atmosphere['H I fraction'] + atmosphere['H II fraction'], 1)
+    helium = atmosphere['He I fraction'] + atmosphere['He II fraction'] + atmosphere['He III fraction']
+    assert u.allclose(helium, 1)
+    # He is neutral at the lowest temperature and has lost both electrons at the highest
+    assert u.allclose(atmosphere['He I fraction'][0], 1)
+    assert u.allclose(atmosphere['He III fraction'][-1], 1, rtol=1e-4)
+
+
+@pytest.mark.requires_dbase_version('>= 11')
+def test_get_atmosphere_model_as_tabulated(hdf5_dbase_root):
+    atmosphere = fiasco.get_atmosphere_model('avrett_atmosphere',
+                                             add_helium_parameters=False,
+                                             clip_monotonic_increasing=False,
+                                             hdf5_dbase_root=hdf5_dbase_root)
+    assert len(atmosphere) == 130
+    assert not np.all(np.diff(atmosphere['temperature']) > 0)
+    assert not any(name.startswith('He') for name in atmosphere.colnames)
+
+
 def test_get_isoelectronic_sequence(hdf5_dbase_root):
     iso_seq = fiasco.get_isoelectronic_sequence('iron',
                                                 hdf5_dbase_root=hdf5_dbase_root)
@@ -59,6 +88,7 @@ def fe_13(hdf5_dbase_root):
     return fiasco.Ion('Fe XIII', 10**np.arange(5.5, 6.5, 0.05)*u.K, hdf5_dbase_root=hdf5_dbase_root)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 @pytest.mark.parametrize(('numerator', 'denominator', 'expected_result'),[
     (203.795*u.AA, 202.044*u.AA, [0.03943299, 0.30409662, 0.95446010]),
     ('3s2 3p 3d 3D2 -- 3s2 3p2 3P2', '3s2 3p 3d 3P1 -- 3s2 3p2 3P0', [0.03943299, 0.30409662, 0.95446010]),
@@ -76,6 +106,7 @@ def test_line_ratio_wavelengths(fe_13, numerator, denominator, expected_result):
     assert u.allclose(result, expected_result, atol=None, rtol=5e-4)
 
 
+@pytest.mark.requires_dbase_version('>= 8')
 def test_line_ratio_temperature(fe_13):
     density = 1e15 * u.K * u.cm**(-3) / fe_13.temperature
     ratio = fiasco.line_ratio(fe_13,

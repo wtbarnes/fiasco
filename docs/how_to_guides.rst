@@ -64,3 +64,57 @@ rebuilt by running the following code in python:
 
 which will overwrite the old HDF5 file (if any) with a new version.  The arguments of the function can alternatively point to your preferred location(s),
 rather than just using the default values.
+
+.. _fiasco-how-to-command-line:
+
+Use the Command Line Tools
+--------------------------
+
+Install the ``cli`` extra to run both commands.
+
+.. code-block:: shell
+
+   pip install "fiasco[cli]"
+
+``build_fiasco_dbase`` builds the HDF5 database at a given path.
+To use an existing ASCII database, pass the directory that contains its :file:`VERSION` file.
+
+.. code-block:: shell
+
+   build_fiasco_dbase /path/to/chianti.h5 --ascii-dbase /path/to/chianti/dbase
+
+Without ``--ascii-dbase``, the command looks for a directory named :file:`dbase` next to the HDF5 file.
+If the directory already contains a database, the command prints its version and uses it.
+An existing HDF5 file is left unchanged.
+
+If the ASCII directory is missing or empty, the command downloads the latest supported version from Zenodo.
+Use ``--version`` to select a different release.
+
+.. code-block:: shell
+
+   build_fiasco_dbase /path/to/v9/chianti.h5 --version 9.0.1
+
+You can also pass ``--url`` with the URL of a CHIANTI tar archive that contains a top-level :file:`VERSION` file.
+Both download options require a missing or empty ASCII directory.
+
+To use a database that is not in the default location, see :ref:`fiasco-how-to-hdf5-location`.
+
+``plot_ioneq`` plots equilibrium ionization fractions against temperature for one element.
+It opens a window by default. Use ``--filename`` to save the plot or ``--database`` to select an HDF5 file.
+
+.. code-block:: shell
+
+   plot_ioneq Fe --database /path/to/chianti.h5 --filename iron.png
+
+By default, these are the ionization fractions tabulated in the database.
+With ``--rates``, the command calls `fiasco.Element.equilibrium_ionization` without a density to calculate the low-density equilibrium.
+Use ``--ion`` once for each ion you want to plot.
+The first two values of ``--temperature`` are the base-10 logarithms of the temperature limits in kelvin.
+The third is the number of samples.
+This example uses 100 temperatures from :math:`10^5` to :math:`10^7` K.
+
+.. code-block:: shell
+
+   plot_ioneq O --rates --ion "O VI" --ion "O VII" --temperature 5 7 100
+
+Run either command with ``--help`` to see all of its options.
