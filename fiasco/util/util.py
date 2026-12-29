@@ -95,7 +95,7 @@ def get_chianti_catalog(ascii_dbase_root):
     # TODO: Replace usage with pathlib, noting that pathlib does not
     # have a direct equivalent to os.walk
 
-    skip_dirs = [
+    skip_dirs = {
         'version_3',
         'deprecated',
         'masterlist',
@@ -108,11 +108,13 @@ def get_chianti_catalog(ascii_dbase_root):
         'continuum',
         'instrument_responses',
         'citations',
-    ]
+    }
     # List of all files associated with ions
     ion_files = []
     for root, sub, files in os.walk(ascii_dbase_root):
-        if all(sd not in root for sd in skip_dirs) and all(sd not in sub for sd in skip_dirs):
+        sub[:] = [d for d in sub if d not in skip_dirs]
+        rel_parts = pathlib.Path(root).relative_to(ascii_dbase_root).parts
+        if rel_parts:
             ion_files += [f for f in files if f[0] != '.']
 
     # List all of the non-ion files, excluding any "dot"/hidden files

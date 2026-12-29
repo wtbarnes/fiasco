@@ -1,6 +1,7 @@
 """
 Tests for util functions
 """
+import os
 import packaging.version
 import pytest
 
@@ -37,6 +38,74 @@ def test_get_chianti_catalog(ascii_dbase_root):
     for k in keys:
         assert k in catalog
         assert isinstance(catalog[k], list)
+        assert len(catalog[k]) > 0
+
+
+@pytest.mark.parametrize('parent_rel', [
+    'Users/emily/.fiasco/chianti_dbase',
+    'home/philip/system/pipeline/chianti_dbase',
+    'deprecated/dem/ioneq/chianti_dbase',
+])
+def test_get_chianti_catalog_parent_path_with_skip_dirs(tmp_path, parent_rel):
+    root = tmp_path / parent_rel
+    files_to_create = [
+        'VERSION',
+        '.hidden_top',
+        'fe/fe_12/fe_12.elvlc',
+        'fe/fe_12/fe_12.wgfa',
+        'fe/fe_12/.hidden_ion',
+        'fe/fe_12/deprecated/fe_12_old.elvlc',
+        'fe/fe_12/version_3/fe_12_v3.elvlc',
+        'h/h_1/h_1.elvlc',
+        'abundance/sun_photospheric_2009_asplund.abund',
+        'abundance/version_3/old.abund',
+        'ioneq/chianti.ioneq',
+        'ioneq/deprecated/old.ioneq',
+        'ip/chianti.ip',
+        'continuum/gffgu.dat',
+        'dem/flare.dem',
+        'em/test.em',
+        'ancillary_data/advanced_models/model.dat',
+        'masterlist/masterlist.ions',
+        'instrument_responses/aia.resp',
+        'citations/citations.txt',
+    ]
+    for rel in files_to_create:
+        file_path = root / rel
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text('dummy\n')
+
+    catalog = get_chianti_catalog(root)
+    assert sorted(catalog['ion_files']) == ['fe_12.elvlc', 'fe_12.wgfa', 'h_1.elvlc']
+    assert sorted(catalog['abundance_files']) == [
+        'sun_photospheric_2009_asplund.abund',
+        os.path.join('version_3', 'old.abund'),
+    ]
+    assert sorted(catalog['ioneq_files']) == [
+        'chianti.ioneq',
+        os.path.join('deprecated', 'old.ioneq'),
+    ]
+    assert catalog['ip_files'] == ['chianti.ip']
+    assert catalog['continuum_files'] == ['gffgu.dat']
+    assert catalog['dem_files'] == ['flare.dem']
+    assert catalog['em_files'] == ['test.em']
+    assert catalog['ancillary_data_advanced_models_files'] == ['model.dat']
+
+
+def test_get_chianti_catalog_symlink_with_skip_dir_in_parent(ascii_dbase_root, tmp_path):
+    symlink_root = tmp_path / 'Users' / 'emily' / '.fiasco' / 'chianti_dbase'
+    symlink_root.parent.mkdir(parents=True)
+    try:
+        symlink_root.symlink_to(ascii_dbase_root, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f'Symlinks are not supported in this environment: {exc}')
+
+    expected = get_chianti_catalog(ascii_dbase_root)
+    actual = get_chianti_catalog(symlink_root)
+    assert actual.keys() == expected.keys()
+    for key in expected:
+        assert sorted(actual[key]) == sorted(expected[key])
+    assert len(actual['ion_files']) > 0
 
 
 def test_chianti_version(ascii_dbase_root):
