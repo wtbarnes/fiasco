@@ -538,12 +538,32 @@ Using Datasets:
     @needs_dataset('psplups')
     @u.quantity_input
     def proton_collision_excitation_rate(self) -> u.cm**3 / u.s:
-        """
+        r"""
         Collisional excitation rate coefficient for protons.
 
-        These excitation rates are stored in CHIANTI and then rescaled
-        to the appropriate temperatures using the method of
-        :cite:t:`burgess_analysis_1992`.
+        For a transition from level :math:`i` to level :math:`j`, CHIANTI stores
+        a spline fit to the scaled excitation rate coefficient itself, rather
+        than to an effective collision strength. Following the scaling of
+        :cite:t:`burgess_analysis_1992`, the spline is evaluated at
+
+        .. math::
+
+            x = \frac{U}{U + C}, \qquad U = \frac{k_B T}{E_j - E_i},
+
+        where :math:`T` is the proton temperature and :math:`C` is the scaling
+        parameter for the transition. If :math:`S(x)` is the spline value, the
+        excitation rate coefficient in :math:`\mathrm{cm}^3\,\mathrm{s}^{-1}` is
+
+        .. math::
+
+            C^{e,p}_{ij} =
+            \begin{cases}
+                S(x) & \text{for type 2}, \\
+                10^{S(x)} & \text{for type 6}.
+            \end{cases}
+
+        See Section 2.2 of :cite:t:`young_chianti-atomic_2003` for details
+        of the proton rate fits.
 
         See Also
         --------
@@ -576,7 +596,7 @@ Using Datasets:
 
             C^{d,p}_{ji} = \frac{\omega_i}{\omega_j}\exp{\left(\frac{E}{k_BT}\right)}C^{e,p}_{ij}
 
-        where :math:`C^{e,p}_{ji}` is the excitation rate due to collisions
+        where :math:`C^{e,p}_{ij}` is the excitation rate due to collisions
         with protons.
 
         Note that :math:`T` is technically the proton temperature. In the case of a thermal plasma, the electron and proton temperatures are equal, :math:`T_e=T_p`.
